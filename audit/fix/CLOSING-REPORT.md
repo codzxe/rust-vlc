@@ -359,3 +359,80 @@ Report integrity: the post-checks (every cited wave-report path exists at run
 time; the headline number is byte-equal to REALITY-RESCORE.md's; the marker
 trio = 0 occurrences; no token patterns) were run at author time and are
 recorded in `audit/fix/waves/FX11/FX11-A03.md`.
+
+---
+
+## 7. Post-close addendum — residual closeout wave FX12 (2026-11-30)
+
+Appended 2026-11-30 by agent FX12-A03 (DOC-SYNC, wave FX12's last agent per
+the run order). Append-only: the whole prior text above is byte-intact and
+this addendum section is the ONLY change to this file.
+
+**Frame.** Wave FX12 (2026-11-30) closed the last two sandbox-executable
+deferred items from REALITY-RESCORE §6 and this report's §4 — §6 item 9 /
+§4 item 6 (the events_contract.rs:1681 marker, resolved by FX12-A01) and §6
+item 8 / §4 item 7 (row 180's browser-load receipt, resolved by FX12-A02) —
+both sibling verdicts DONE in `audit/fix/waves/FX12/FX12-A01.md` and
+`audit/fix/waves/FX12/FX12-A02.md`; REALITY-RESCORE §6 items 1-7 remain the
+non-sandbox-executable remainder (hardware-[VERIFY] / desktop-tauri compile /
+CUE Phase-4 / HEVC decision-gated).
+
+**§4 item 6 / REALITY-RESCORE §6 item 9 — resolved by FX12-A01 (the wording
+cure; the engine half is the named standing remainder).** The stale wording
+is cured in-tree — the marker/prose/owner strings re-dated at
+`crates/playback-engine/tests/events_contract.rs:1681`/`:1685` and
+`crates/playback-engine/src/events.rs:721` to the FX10-A05 truth: the host
+half landed — `video.take-screenshot` serves, the PNG lands, and the
+completion rides the HOST wire via `CliHost::record_wire_event` at
+`apps/cli/src/host.rs:1850-1853` (per `audit/fix/waves/FX10/FX10-A05.md:93-97`
+and `docs/feature-matrix.toml:1604`). The honest reframe the record now
+carries: the test REMAINS `#[ignore]`d and the map row remains `WiredLater`
+because handoff H-5's ENGINE half does not exist — the un-ignored assert
+cannot pass on an engine-only session (the derivation is in FX12-A01.md and
+the wave TSV row). The "un-ignoring it is a one-line `.rs` change" phrasing
+this report's §4 item 6 (and REALITY-RESCORE §8.2) carried is thereby
+corrected — the resolution is the wording cure, and the engine half is the
+named standing remainder. The suite's green evidence is the orchestrator's
+central verification gate (recorded here per the FX7 §8.3 parallel-honesty
+convention this report itself uses): at HEAD with the FX12-A01 diff,
+`cargo test -p playback-engine --test events_contract` ran green 2026-11-30 —
+22 tests total, 11 passed, 0 failed, 11 ignored; the cured marker wording
+shows verbatim in the ignored line for `gap_video_screenshot_saved`; the
+bijection and stay-silent guard tests passed. Disclosed residual (FX12-A01's
+own report): the adjacent pre-existing header drift "twelve emitted rows" at
+`events_contract.rs:41-43` (actually 15) was left byte-intact per assignment.
+
+**§4 item 7 / REALITY-RESCORE §6 item 8 — resolved by FX12-A02 (the
+evidence re-date).** The web build + browser-load evidence class was re-run
+on the FX11-swept tree and the receipts re-dated
+(`audit/fix/waves/FX12/FX12-A02.md`): `audit/runs/fx12/ui-npm-ci.txt` (npm ci,
+259 packages, 2026-11-30T14:57:54Z), `audit/runs/fx12/ui-build.txt`
+(`tsc --noEmit && vite build`, 345 modules transformed, built green,
+2026-11-30T14:58:44Z), and `audit/runs/fx12/rc-smoke.txt` (browser-load by
+the baseline rc-smoke §8 method: loaded `http://127.0.0.1:4173/`, level-1
+heading "Player", chromium 143.0.7499.4, 0 page errors, exit 0; the receipt's
+scope line states honestly that only the WEB evidence class was re-run — the
+engine sections stand as 2026-11-23 history). Row 180 `platform-web-target`'s
+evidence field (`docs/feature-matrix.toml:2506`) now cites the fx12 receipts
+with the 2026-11-23 baseline kept as history, the dated marker appended to
+its notes, status UNCHANGED `partial`, and the tomllib structural oracle green
+post-edit (252 rows, R1-R6 green).
+
+**No movement.** NO row flips, NO status changes, NO REAL% movement — the
+headline stays REAL 90/252 = 35.71% (floor 35%, `audit/fix/REALITY-RESCORE.md:8`
+— the interlock number this report's §3 carries). FX12 is evidence re-dating
++ a stale-wording cure + this ledger sync — nothing that moves a verdict.
+`audit/fix/REALITY-RESCORE.md` and `audit/fix/FIX-PLAN.md` are untouched by
+FX12-A03 (this agent changes exactly one file: this addendum).
+
+**Zero new claims.** Every line above cites FX12-A01.md / FX12-A02.md / the
+fx12 receipts / in-tree files — rg re-derivable per the RULES.md honesty
+contract applied to this addendum; every cited path was bash-test-f-checked
+to exist at run time.
+
+Addendum integrity: the FX12 post-checks (every cited path exists; the
+task-marker trio scan = 0 occurrences and the forbidden GitHub-token
+prefix-pattern scan = 0 hits over this file; the section-header count = 7,
+was 6; the prior "Report integrity:" footer still present verbatim; the
+frozen REALITY-RESCORE.md §6 items 8/9 at :305-308 still in place) were run
+at run time and are recorded in `audit/fix/waves/FX12/FX12-A03.md`.
