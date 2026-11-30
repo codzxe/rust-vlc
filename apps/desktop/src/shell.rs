@@ -409,6 +409,30 @@ mod tests {
         }
     }
 
+    /// A temp dir that removes itself (the fx10_a03/fx10_a09 suites'
+    /// convention) — the crafted-playlist half of the load test below.
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> TempDir {
+            let dir = std::env::temp_dir().join(format!(
+                "lumen-fx10-r10-{tag}-{}",
+                std::process::id()
+            )); // lumen-allow-literal: cfg(test) scratch filename — test-only, never a shipped surface
+            std::fs::create_dir_all(&dir).must();
+            TempDir(dir)
+        }
+        fn write(&self, name: &str, bytes: &[u8]) -> PathBuf {
+            let path = self.0.join(name);
+            std::fs::write(&path, bytes).must();
+            path
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// The full dispatch loop over the REAL engine: a served command
     /// (the settings seam — no session needed) answers completed and
     /// the §4.3 log accepts it because the runtime allocated the id.
@@ -534,28 +558,61 @@ mod tests {
         assert_eq!(runtime.event_stats().taken, events.len() as u64);
     }
 
-    /// A playlist file loads the list, not a session (4.D1's handoff):
-    /// the request reaches the engine through the same single command
-    /// and answers the honest typed refusal for the unserved id.
+    /// A playlist file loads the list, not a session (4.D1's handoff,
+    /// SERVED since FX10's `playlist.load` lane): a crafted two-entry
+    /// m3u reaches the engine through the same single command and
+    /// answers the loaded list — the item ids in file order, the
+    /// entries themselves never opened — while a MISSING playlist
+    /// file answers the loader's honest typed refusal
+    /// (`input`/`inaccessible`, "cannot read the playlist file").
     #[test]
     fn playlist_files_load_the_list_through_the_command() {
+        let dir = TempDir::new("load");
+        // The crafted two-entry m3u: sibling wav locations that need
+        // not exist — `playlist.load` only parses the list, it never
+        // opens the items (catalog :403, "nothing opens").
+        let body = concat!("#EXTM3U\n", "one.wav\n", "two.wav\n");
+        let playlist = dir.write("queue.m3u", body.as_bytes());
         let mut runtime = ShellRuntime::default();
-        // lumen-allow-literal: path/URI test vector — data under test, not a compiled-in path
-        let response = match runtime.open_path(&PathBuf::from("/tmp/queue.m3u")) {
+        let response = match runtime.open_path(&playlist) {
             Some(response) => response,
             None => unreachable!("a playlist file must classify"),
         };
         match response.result {
-            Err(error) => {
-                assert_eq!(error.code, ErrorCode::UnsupportedForHost, "{error}");
+            Ok(CommandOutcome::Completed(CommandResult::PlaylistItems { ids })) => {
                 assert_eq!(
-                    error.details.get("command").map(String::as_str),
-                    Some("playlist.load")
+                    ids,
+                    vec![
+                        commands::catalog::types::PlaylistItemId(1),
+                        commands::catalog::types::PlaylistItemId(2)
+                    ],
+                    "the two-entry list loads as two items — ids 1 and 2, the honest count"
                 );
             }
-            Ok(_) => unreachable!("playlist.load is not served by this engine build"),
+            other => unreachable!("the served lane must load the list: {other:?}"),
         }
+        // The list loaded without a session — the load is a queue
+        // edit, never an open.
         assert_eq!(runtime.engine_host().session_id(), None);
+        // The refusal that REMAINS is the loader's honest one: the
+        // missing file answers the typed inaccessible — never a
+        // fabricated list.
+        // lumen-allow-literal: path/URI test vector — data under test, not a compiled-in path
+        let missing = match runtime.open_path(&PathBuf::from("/tmp/queue.m3u")) {
+            Some(response) => response,
+            None => unreachable!("a playlist file must classify"),
+        };
+        match missing.result {
+            Err(error) => {
+                assert_eq!(error.code, ErrorCode::Inaccessible, "{error}");
+                assert_eq!(error.stage, commands::Stage::Input, "{error}");
+                assert!(
+                    error.message.starts_with("cannot read the playlist file"),
+                    "{error}"
+                );
+            }
+            Ok(_) => unreachable!("a missing playlist file must refuse typed"),
+        }
     }
 
     /// THE card 3.B3 proof — the GUI plays (the wave's key
@@ -825,15 +882,24 @@ mod tests {
             }
             other => unreachable!("no webview is linked: {other:?}"),
         }
-        // Picked: the file-open funnel (an unserved path class still
-        // answers through the command — here a playlist, refused typed).
+        // Picked: the file-open funnel (the playlist class is SERVED
+        // since FX10's lane, so the pick answers through the command —
+        // here a playlist whose file is missing, and the honest
+        // answer for a missing file is the typed inaccessible refusal).
         let mut picked = ScriptedDialog {
             answer: Ok(Some(PathBuf::from("/tmp/queue.pls"))), // lumen-allow-literal: path/URI test vector — data under test, not a compiled-in path
         };
         match runtime.pick_and_open(&mut picked) {
             DialogOutcome::Opened(response) => match response.result {
-                Err(error) => assert_eq!(error.code, ErrorCode::UnsupportedForHost, "{error}"),
-                Ok(_) => unreachable!("playlist.load is not served by this engine build"),
+                Err(error) => {
+                    assert_eq!(error.code, ErrorCode::Inaccessible, "{error}");
+                    assert_eq!(error.stage, commands::Stage::Input, "{error}");
+                    assert!(
+                        error.message.starts_with("cannot read the playlist file"),
+                        "{error}"
+                    );
+                }
+                Ok(_) => unreachable!("a missing playlist file must refuse, never load"),
             },
             other => unreachable!("a playlist file was picked: {other:?}"),
         }
