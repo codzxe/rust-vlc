@@ -718,7 +718,9 @@ pub const CATALOG_EMISSIONS: &[CatalogEmission] = &[
     CatalogEmission {
         id: EventId::VideoScreenshotSaved,
         status: EmissionStatus::WiredLater {
-            owner: "renderer/host work (the sink seam never writes files)",
+            owner: "handoff H-5 (the host half landed FX10-A05: video.take-screenshot serves, \
+             the PNG lands, the completion rides the HOST wire via record_wire_event; the \
+             engine-side trigger is the open engine half)",
         },
     },
     CatalogEmission {
