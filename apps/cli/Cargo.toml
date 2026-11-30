@@ -56,6 +56,11 @@ media-clock = { path = "../../crates/media-clock" }
 media-probe = { path = "../../crates/media-probe" }
 media-types = { path = "../../crates/media-types" }
 playback-engine = { path = "../../crates/playback-engine" }
+# FX10-A09 (the sanctioned add): the playlist FILE loader classifies
+# via playlists::probe (probe_path + PROBE_PREFIX_BYTES) and parses
+# m3u/pls/xspf through the crate's own parsers — the loader behind
+# playlist.load and the open lane's playlist-first branch (FX10-A03).
+playlists = { path = "../../crates/playlists" }
 plugin-api = { path = "../../crates/plugin-api" }
 renderer-wgpu = { path = "../../crates/renderer-wgpu" }
 settings-schema = { path = "../../crates/settings-schema" }
