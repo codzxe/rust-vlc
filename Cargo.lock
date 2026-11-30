@@ -619,6 +619,7 @@ dependencies = [
  "media-probe",
  "media-types",
  "playback-engine",
+ "playlists",
  "plugin-api",
  "renderer-wgpu",
  "serde_json",
