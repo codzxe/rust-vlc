@@ -217,6 +217,7 @@ fn harvest_facts(tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "mpegts".to_string(),
+        chapters: Vec::new(),
     }
 }
 

@@ -65,13 +65,16 @@
 //!   (`SlowLinear`). The demuxer's `seek` refuses past-the-end
 //!   targets typed — the clamp above means the open-time query
 //!   never asks for one.
-//! * **Chapters** are demuxer-side metadata (the `tref/chap`
-//!   traks are consumed, hidden from the track list) —
-//!   [`MediaFacts`](crate::demux_host::MediaFacts) carries no
-//!   chapter vocabulary yet, an honestly-recorded gap for the
-//!   session layer (the chapter test pins the current shape).
+//! * **Chapters flow** (FX10-A02): the demuxer's `tref/chap`/`chpl`
+//!   markers (movie-timeline order) reduce through `chapters_wire`
+//!   into [`MediaFacts::chapters`](crate::demux_host::MediaFacts::chapters)
+//!   — indexed 0.., µs starts, `next-start` lengths for all but the
+//!   open-ended last — the session layer's chapter vocabulary.
 
 use commands::CommandError;
+use commands::catalog::types::{
+    Chapter as WireChapter, Duration as WireDuration, Timestamp as WireTimestamp,
+};
 use demux::mp4::Mp4Demuxer;
 use media_types::packet::SharedBytes;
 use media_types::time::{Stamp, TimeSpan, Timestamp};
@@ -182,7 +185,9 @@ impl Demuxer for StartedMp4 {
 /// per exposed `trak`, the codec-config blob extracted from the
 /// demuxer's verbatim sample entry (see the module docs for each
 /// codec's shape), the audio geometry pair from the sample entry's
-/// own declaration, and the coded dimensions for video tracks.
+/// own declaration, the coded dimensions for video tracks, and the
+/// demuxer's chapter markers as wire rows (the module docs'
+/// Chapters bullet).
 fn harvest_facts(demuxer: &Mp4Demuxer, tracks: &[Track]) -> MediaFacts {
     let mut facts = Vec::with_capacity(tracks.len());
     for track in tracks {
@@ -222,7 +227,89 @@ fn harvest_facts(demuxer: &Mp4Demuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "mp4".to_string(),
+        chapters: chapters_wire(&mp4_chapter_spans(demuxer.chapters())),
     }
+}
+
+/// One demuxer-side chapter span on the shared wire conversion's
+/// inputs: the movie-timeline start (ns), the chapter's bounding
+/// end (ns) when the source declares one — the NEXT marker's start
+/// for this family (markers carry no ends), Matroska's declared
+/// span end — and the title.
+pub(crate) struct ChapterSpan {
+    /// Chapter start on the movie timeline (ns).
+    pub(crate) start_ns: i64,
+    /// The chapter's exclusive end (ns); `None` is the open-ended
+    /// form (the wire's `Duration::Unknown` — chapters.rs:124-128's
+    /// containment treats an absent length as open-ended).
+    pub(crate) end_ns: Option<i64>,
+    /// The chapter title (untrusted text, V7).
+    pub(crate) title: Option<String>,
+}
+
+/// The ONE demuxer→wire chapter conversion (§2.10 `Chapter` rows,
+/// the `media.get-chapters` vocabulary): the 0-based index
+/// assignment over list order, the ns→µs rescale for the start and
+/// the length, and the open-ended `Unknown`. Both chapter-bearing
+/// families (MP4 markers, MKV targets) reduce here — never a
+/// second re-implementation of the shape.
+pub(crate) fn chapters_wire(spans: &[ChapterSpan]) -> Vec<WireChapter> {
+    spans
+        .iter()
+        .enumerate()
+        .filter_map(|(index, span)| {
+            // Wire index: 0-based over the list's own order. A list
+            // longer than the u32 wire index cannot arise under the
+            // demuxers' own chapter ceilings — the honest skip, never
+            // a wrap.
+            let index = u32::try_from(index).ok()?;
+            // A length the wire cannot carry (absent end, an end at
+            // or before the start, an overflow) is the open-ended
+            // Unknown — the vocabulary playback-engine's own
+            // containment already treats as "to the next start or
+            // forever" (chapters.rs:124-128).
+            let duration = span
+                .end_ns
+                .and_then(|end| end.checked_sub(span.start_ns))
+                .filter(|length| *length > 0)
+                .map(|length| WireDuration::Known {
+                    time: WireTimestamp(length / 1_000),
+                })
+                .unwrap_or(WireDuration::Unknown);
+            Some(WireChapter {
+                index,
+                time_start: WireTimestamp(span.start_ns / 1_000),
+                duration,
+                title: span.title.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The MP4 markers as the wire conversion's input spans: the index
+/// and µs rescale belong to the shared helper; this side supplies
+/// each marker's bounding end as the NEXT marker's start (the
+/// family's markers carry no declared ends — the last marker stays
+/// open-ended, `None`).
+fn mp4_chapter_spans(markers: &[demux::mp4::Chapter]) -> Vec<ChapterSpan> {
+    markers
+        .iter()
+        .enumerate()
+        .filter_map(|(at, marker)| {
+            // A start the engine clock cannot hold cannot be a wire
+            // row — skipped, never clamped (the demuxer's own
+            // convention for unfitting times).
+            let start_ns = i64::try_from(marker.start.0).ok()?;
+            let end_ns = markers
+                .get(at + 1)
+                .and_then(|next| i64::try_from(next.start.0).ok());
+            Some(ChapterSpan {
+                start_ns,
+                end_ns,
+                title: Some(marker.title.clone()),
+            })
+        })
+        .collect()
 }
 
 /// The per-codec config blob from one verbatim `stsd` entry payload.
@@ -605,9 +692,9 @@ mod tests {
     /// The chapters fixture through the open path: the `tref/chap`
     /// text trak is CONSUMED as metadata (hidden from the track list
     /// — ffprobe shows it as a `bin_data` data stream), the media
-    /// traks demux normally, and the open path carries NO chapter
-    /// vocabulary — the demuxer's three titled markers stay
-    /// demuxer-side (the honest recorded gap for the session layer).
+    /// traks demux normally, and the demuxer's three titled markers
+    /// flow to `facts.chapters` (the FX10-A02 harvest — the full
+    /// wire-shape pin lives in tests/fx10_a02_chapter_harvest.rs).
     #[test]
     fn chapter_trak_is_hidden_and_markers_stay_demuxer_side() {
         let path = fixture("generated/valid/mp4_chapters.mp4");
@@ -630,9 +717,13 @@ mod tests {
             }
         }
         assert!(counts[0] > 0 && counts[1] > 0, "both media traks flow");
-        // The demuxer-side truth (the direct construction — the open
-        // path has no chapter surface to assert on): three titled
-        // markers on the movie timeline, the demuxer card's own pin.
+        // The open path's harvest: the same three markers on
+        // `facts.chapters` (the count pin the fx10_a02 suite re-pins
+        // with the full wire shape).
+        assert_eq!(opened.facts.chapters.len(), 3, "the harvested markers");
+        // The demuxer-side truth (the direct construction): three
+        // titled markers on the movie timeline, the demuxer card's
+        // own pin.
         let bytes = std::fs::read(&path).must();
         let stream = demux::mp4::test_support::mem_stream(bytes).must();
         let mut mp4 = Mp4Demuxer::new(stream).unwrap_or_else(|e| unreachable!("{e}"));

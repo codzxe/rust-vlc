@@ -258,6 +258,7 @@ fn harvest_facts(demuxer: &OggDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "ogg".to_string(),
+        chapters: Vec::new(),
     }
 }
 

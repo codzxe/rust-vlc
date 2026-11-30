@@ -138,5 +138,6 @@ fn harvest_facts(demuxer: &AviDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "avi".to_string(),
+        chapters: Vec::new(),
     }
 }

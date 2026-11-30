@@ -174,6 +174,7 @@ fn harvest_mpeg_audio(demuxer: &RawMp3Demuxer, tracks: &[Track], format: &str) -
         tracks: tracks.to_vec(),
         facts,
         container: format.to_string(),
+        chapters: Vec::new(),
     }
 }
 
@@ -251,6 +252,7 @@ fn harvest_annexb(tracks: &[Track], codec: AnnexbCodec) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: container.to_string(),
+        chapters: Vec::new(),
     }
 }
 

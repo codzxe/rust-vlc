@@ -230,6 +230,11 @@ pub struct MediaFacts {
     pub facts: Vec<TrackFact>,
     /// The probe's format id (`avi`).
     pub container: String,
+    /// The harvested chapter markers in wire form (§2.10
+    /// `media.get-chapters` rows — FX10-A02: the MP4 `tref/chap`/
+    /// `chpl` markers and the MKV edition targets flow here; every
+    /// chapter-less family opens with the honest empty list).
+    pub chapters: Vec<commands::catalog::types::Chapter>,
 }
 
 impl MediaFacts {

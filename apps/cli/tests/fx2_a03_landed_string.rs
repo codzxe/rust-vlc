@@ -38,6 +38,7 @@ fn refusal_message(descriptor: &str) -> Option<String> {
         tracks: Vec::new(),
         facts: Vec::new(),
         container: String::new(),
+        chapters: Vec::new(),
     }));
     let config = DecoderConfig::new(
         codec.clone(),

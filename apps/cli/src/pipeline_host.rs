@@ -570,6 +570,7 @@ pub fn descriptor_is_landed(descriptor: &str) -> bool {
         tracks: Vec::new(),
         facts: Vec::new(),
         container: String::new(),
+        chapters: Vec::new(),
     }));
     let config = DecoderConfig::new(
         codec.clone(),
@@ -3742,6 +3743,7 @@ mod tests {
             tracks: Vec::new(),
             facts: Vec::new(),
             container: "unit".to_string(),
+            chapters: Vec::new(),
         });
         let clock = match wall_clock(0) {
             Ok(clock) => clock,

@@ -109,13 +109,18 @@
 //!   as `MediaKind::Subtitle` and the shared wrapper's `start`
 //!   filters non-A/V kinds (§3 of the wiring doc) — subtitle tracks
 //!   never block playback (pinned on the multitrack fixture).
-//! * **Chapters/Editions/ordered-chapters**: demuxer-side metadata
-//!   only — `MediaFacts` carries no chapter vocabulary (the MP4
-//!   host's recorded gap); ordered-chapter navigation is v0 out of
-//!   scope. **Attachments** are skipped by the demuxer (no track
-//!   minted, no packet). **CodecDelay** (declared on AAC/Opus
-//!   lanes) is muxer metadata this host does not consume — the
-//!   decoders own their priming/delay accounting.
+//! * **Chapters flow** (FX10-A02): the opened edition's seek
+//!   targets (`chapter_targets()`, hidden/ordered filtering the
+//!   demuxer's own) reduce through the shared
+//!   `mp4::chapters_wire` conversion into
+//!   [`MediaFacts::chapters`](crate::demux_host::MediaFacts::chapters)
+//!   — indexed by position, µs starts, declared `end-minus-start`
+//!   lengths with the open end's honest `Unknown`; the editions model
+//!   beyond navigation stays v0 out of scope. **Attachments** are
+//!   skipped by the demuxer (no track minted, no packet).
+//!   **CodecDelay** (declared on AAC/Opus lanes) is muxer metadata
+//!   this host does not consume — the decoders own their
+//!   priming/delay accounting.
 
 use commands::CommandError;
 use demux::mkv::MkvDemuxer;
@@ -125,6 +130,7 @@ use media_types::time::{Stamp, TimeSpan, Timestamp};
 use media_types::{MediaKind, Track};
 use plugin_api::Demuxer;
 
+use crate::containers::mp4::{ChapterSpan, chapters_wire};
 use crate::demux_host::{
     MediaFacts, OpenOptions, OpenedMedia, SelectDemuxer, TrackFact, wire_error,
 };
@@ -191,7 +197,9 @@ pub(crate) fn open(
 /// the demuxer mints — `TrackEntry::to_track` stamps `TrackId::new
 /// (ordinal)`), the codec-config blob per the module-doc truth table,
 /// the Audio master's geometry pair, the Video master's coded
-/// dimensions and `DefaultDuration` cadence.
+/// dimensions and `DefaultDuration` cadence, plus the opened
+/// edition's chapter targets as wire rows (the module docs'
+/// Chapters bullet).
 fn harvest_facts(demuxer: &MkvDemuxer, tracks: &[Track]) -> MediaFacts {
     let mut facts = Vec::with_capacity(tracks.len());
     for track in tracks {
@@ -229,7 +237,40 @@ fn harvest_facts(demuxer: &MkvDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "matroska".to_string(),
+        chapters: chapters_wire(&mkv_chapter_spans(demuxer)),
     }
+}
+
+/// The MKV edition's chapter seek targets as the wire conversion's
+/// input spans: the index assignment and µs rescale belong to the
+/// shared helper; this side supplies each target's declared span —
+/// the start ns, the end ns when the file declares one that fits
+/// (`Stamp::Missing` stays the open end — `Duration::Unknown` on the
+/// wire).
+fn mkv_chapter_spans(demuxer: &MkvDemuxer) -> Vec<ChapterSpan> {
+    demuxer
+        .chapter_targets()
+        .iter()
+        .filter_map(|target| {
+            let start_ns = stamp_ns(&target.span.start)?;
+            Some(ChapterSpan {
+                start_ns,
+                end_ns: stamp_ns(&target.span.end),
+                title: target.title.clone(),
+            })
+        })
+        .collect()
+}
+
+/// One stamp's nanoseconds on the engine clock: `None` when the stamp
+/// is `Missing` or cannot convert — the honest absence, never a clamp
+/// (a start that cannot exist on the wire clock is skipped, the
+/// demuxer's own convention for unfitting times).
+fn stamp_ns(stamp: &Stamp) -> Option<i64> {
+    let Stamp::Present(ts) = stamp else {
+        return None;
+    };
+    ts.convert(&media_clock::NANO_BASE).ok().map(|ns| ns.ticks)
 }
 
 /// The per-codec config blob from one TrackPrivate (the module-doc
@@ -812,8 +853,8 @@ mod tests {
             video_frames: None,
             seek_fast: true,
         },
-        // 0007: the chapter bomb — 50 chapters, demuxer-side only
-        // (no host vocabulary, the recorded gap); aac decodes exact.
+        // 0007: the chapter bomb — 50 chapters now flowing to
+        // `facts.chapters` (FX10-A02's harvest); aac decodes exact.
         Lane {
             file: "0007-chapter-bomb.mkv",
             streams: &[("h264", 60), ("aac", 153)],
