@@ -79,8 +79,9 @@ use std::sync::Arc;
 use audio_output::null::NullDevice;
 use commands::catalog::command::{CommandListing, CommandResult};
 use commands::catalog::types::{
-    AudioEqBands, Chapter, DecoderInfo, Duration, EngineInfo, MediaInfo, SettingValue, TimeRange,
-    Timestamp, TrackId, TrackInfo, TrackKind, Volume,
+    AudioEqBands, DecoderInfo, Duration, EngineInfo, MediaInfo, PlaylistEnqueueItem,
+    PlaylistItemId, PlaylistSaveFormat, RepeatMode, SettingValue, TimeRange, Timestamp, TrackId,
+    TrackInfo, TrackKind, Volume,
 };
 use commands::envelope::{CommandOutcome, Generation, RequestId, SessionId};
 use commands::{CommandError, ErrorCode, EventKind, PlaybackState, Stage, WireEvent};
@@ -207,6 +208,23 @@ pub struct CliHost {
     /// the position truth; the wall anchor only answers "how much
     /// real time has elapsed since then").
     wall_anchor: Option<WallAnchor>,
+    /// The playlist queue model (FIX-PLAN §5 F3.3, the FX10-A03 host
+    /// lane over FX10-A01's pure model): the 13 cataloged
+    /// `playlist.*` verbs drive this field, the Ended edge's
+    /// auto-advance walks it, and the playlist FILE open lane
+    /// populates it (`lumen open playlist.m3u`). Host-global, NOT
+    /// session-scoped — a queue survives the sessions that play its
+    /// items.
+    queue: crate::queue::QueueModel,
+    /// The media lane's per-session pure state (FX10-A04's sibling
+    /// module — the engine's bookmark list): reset at session close
+    /// (bookmarks.rs's per-media lifetime — ids restart at 1 per
+    /// media).
+    media: crate::media_lane::MediaLane,
+    /// Whether the current session's `Ended` edge has already run the
+    /// queue's auto-advance (one-shot per session end — see
+    /// [`CliHost::auto_advance_at_end`]).
+    ended_edge_advanced: bool,
 }
 
 /// The wall-pacing anchor: the device counter and clock rate at the
@@ -258,6 +276,9 @@ impl CliHost {
             outbox_scratch: Vec::new(),
             event_throttle: None,
             wall_anchor: None,
+            queue: crate::queue::QueueModel::new(),
+            media: crate::media_lane::MediaLane::new(),
+            ended_edge_advanced: false,
         }
     }
 
@@ -478,6 +499,10 @@ impl CliHost {
         self.pump_pipeline();
         self.advance_time();
         self.drain_tail_at_end();
+        // FX10-A03: the Ended edge's queue auto-advance rides the same
+        // full pump (after the tail play-out — the queue's next item
+        // opens only once the ended media's own audio has drained).
+        self.auto_advance_at_end();
     }
 
     /// Pipeline-only pump-until (awaits: receipts, settles).
@@ -553,6 +578,9 @@ impl CliHost {
         self.pump_pipeline();
         self.advance_time_wall(now);
         self.drain_tail_at_end();
+        // FX10-A03: the same Ended-edge auto-advance under wall pacing
+        // (the GUI session thread's tick advances the queue too).
+        self.auto_advance_at_end();
     }
 
     /// Keep the wall anchor truthful (the pacers' shared truth):
@@ -941,6 +969,35 @@ impl CliHost {
                 "a session is already open — close it first (source replacement is card 3.A2)",
             ));
         }
+        // FX10-A03 (the FX10-A09 interlock): the playlist FILE open
+        // lane — a `File` source that the loader classifies as a
+        // playlist populates the queue and opens the FIRST item
+        // (`lumen open playlist.m3u`), so the queue can finally fill
+        // from a file. The loader's not-a-playlist typed error is the
+        // FALLBACK SIGNAL back to this normal media path (the two
+        // rows' contract: the `probe`/`unsupported` pair with a
+        // `classification` detail row — never a user-facing failure
+        // here; the media probe below answers for non-playlists), and
+        // FX10-R8 widens the signal to the loader's READ-failure
+        // class (`input`/`inaccessible` + `classification=unreadable`)
+        // too: a file that cannot be READ cannot be classified at
+        // all, so the media path's own access step below answers for
+        // it — the V8-redacted `…/file` refusal, exit 66, never this
+        // lane's playlist-labeled error. Every other load refusal (the
+        // CUE lane, a parse failure, the entry cap) is the user's to
+        // see.
+        if let commands::catalog::types::SourceSpec::File { path } = &source {
+            match crate::playlist_files::load_playlist_file(path) {
+                Ok(items) => return self.open_playlist_file_items(items),
+                Err(error) if is_not_a_playlist_signal(&error) => {}
+                // FX10-R8: the loader's READ-failure class — an
+                // unreadable file is classification-INDETERMINATE —
+                // is the same fallback signal; the media open below
+                // answers for the file.
+                Err(error) if is_playlist_read_failure(&error) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let opened: OpenedMedia = open_source(&source, start_time_us, no_video, no_audio)?;
         let facts = Arc::new(opened.facts);
         let anchor_ns = opened.start_position_ns;
@@ -1037,6 +1094,11 @@ impl CliHost {
         self.seekable = Some(seekable);
         self.source = Some(source);
         self.tracks.clear();
+        // FX10-A03: this session's own `Ended` edge gets its own
+        // auto-advance shot (the guard is per session end, and the
+        // auto-advance's own open lands here too — item N+1's open
+        // resets it exactly like a user-driven open).
+        self.ended_edge_advanced = false;
         // Pump the open to a settled state (Opening → Buffering → …).
         // The truthful answer for the class-A open is `Accepted` —
         // but an immediate open failure (corrupt header, no decodable
@@ -1079,6 +1141,10 @@ impl CliHost {
         self.source = None;
         self.tracks.clear();
         self.pending_receipts.clear();
+        // FX10-A04 interlock: the media lane's state is per-media —
+        // a closed session resets it (bookmarks.rs:105-110's lifetime:
+        // the next media's bookmark ids start at 1 again).
+        self.media = crate::media_lane::MediaLane::new();
     }
 
     /// A settled Close: the engine went to Idle — drop the host's
@@ -1113,11 +1179,11 @@ impl CliHost {
         // The wire target → the engine's. Resolution and clamping are
         // the ENGINE's (doc 05 §2.4: clamping is truth — the engine
         // clamps against the live pipeline's duration and the
-        // position); the host no longer pre-resolves. Chapters stay
-        // the host's typed refusal: no chapter source exists anywhere
-        // in the vertical (seek.rs: "hosts resolve chapters to
-        // `Absolute`" — with nothing to resolve against, not-found is
-        // the honest answer, unchanged from 2.D2).
+        // position); the host no longer pre-resolves. The one host-side
+        // resolution is the CHAPTER arm below: the open media's own
+        // harvested chapter list resolved to an `Absolute` target
+        // through the engine's `chapter_target` (FX10-A03, over
+        // FX10-A02's `facts.chapters`).
         let engine_target = match target {
             WireTarget::Absolute { time } => SeekTarget::Absolute {
                 position_ns: time.0.saturating_mul(1000),
@@ -1127,13 +1193,34 @@ impl CliHost {
             },
             WireTarget::Percent { fraction } => SeekTarget::Percent { fraction },
             WireTarget::Chapter { index } => {
-                return Err(CommandError::new(
-                    Stage::Session,
-                    ErrorCode::NotFound,
-                    format!(
-                        "no chapter {index}: AVI v0 carries no chapter markers (the chapter card owns this)"
-                    ),
-                ));
+                // FX10-A03: chapters resolve against the open media's
+                // own harvested list (FX10-A02's `facts.chapters`, the
+                // same truth `media.get-info` answers) through the
+                // engine's `chapter_target` — to `Absolute`, never a
+                // guess. Not-found keeps the typed NotFound refusal
+                // (the old posture), and this also makes the argv
+                // `seek chapter N` grammar live (parse.rs already
+                // parses it).
+                let Some(facts) = self.facts.as_ref() else {
+                    return Err(CommandError::new(
+                        Stage::Session,
+                        ErrorCode::NotReady,
+                        "no session open",
+                    ));
+                };
+                let Some(chapter) =
+                    playback_engine::chapter_target(&facts.chapters, index)
+                else {
+                    return Err(CommandError::new(
+                        Stage::Session,
+                        ErrorCode::NotFound,
+                        format!(
+                            "no chapter {index} in the open media's chapter list \
+                             (media.get-chapters answers it)"
+                        ),
+                    ));
+                };
+                chapter
             }
         };
         let handle = self.handle.as_ref().ok_or_else(|| {
@@ -1363,7 +1450,14 @@ impl CliHost {
                 is_live: false,
                 metadata: BTreeMap::new(),
                 tracks: self.tracks.clone(),
-                chapters: Vec::<Chapter>::new(),
+                // FX10-A03 (the FX10-A02 interlock): the harvested
+                // chapter markers themselves — the open path's own
+                // `facts.chapters` (the MP4 `tref/chap`/`chpl` and MKV
+                // edition-target lanes flow there; chapter-less
+                // families open with the honest empty list). The retired
+                // `Vec::new()` answered "no chapters" for media that
+                // HAD chapters.
+                chapters: facts.chapters.clone(),
             },
         })
     }
@@ -1685,12 +1779,11 @@ impl CliHost {
         &mut self,
         selector: TrackSelector,
     ) -> Result<(), CommandError> {
-        let handle = self.handle.as_ref().ok_or_else(no_session_open)?;
-        let request = self.allocator.allocate();
-        handle
-            .set_subtitle_track(request, selector)
-            .map_err(|error| session_error_wire(&error))?;
-        let receipt = self.await_receipt(request)?;
+        // FX10-A03: the generalized selector seam (the FX9-A01 shape
+        // refactored onto [`CliHost::submit_selector_and_await`] —
+        // one submit-await body for every selector command).
+        let receipt =
+            self.submit_selector_and_await(SessionCommandKind::SelectSubtitle, selector)?;
         match receipt.result {
             ReceiptResult::Completed { .. } => Ok(()),
             ReceiptResult::Rejected { state, reason } => Err(rejection_wire(state, reason)),
@@ -1703,6 +1796,67 @@ impl CliHost {
                 "the engine answered the class-S subtitle selection with an accept receipt",
             )),
         }
+    }
+
+    /// Submit one selector-carrying session command and await its
+    /// receipt — the FX9-A01 `submit_subtitle_select` shape
+    /// generalized to every selector kind (FX10-A05's track-select
+    /// lane's entry: `SelectVideo`/`SelectAudio` ride the same
+    /// submit-await; the subtitle lane keeps its own class-S
+    /// accept-is-a-breach check at its call site above). Class-A
+    /// callers compose the receipt through
+    /// [`CliHost::receipt_outcome`].
+    ///
+    /// # Errors
+    /// Typed at each honest boundary: no session (`not-ready`), a
+    /// submit failure ([`session_error_wire`]), the executor's own
+    /// refusal ([`rejection_wire`]), or the bounded receipt wait
+    /// expiring.
+    pub(crate) fn submit_selector_and_await(
+        &mut self,
+        kind: SessionCommandKind,
+        selector: playback_engine::TrackSelector,
+    ) -> Result<CommandReceipt, CommandError> {
+        let handle = self.handle.as_ref().ok_or_else(no_session_open)?;
+        let request = self.allocator.allocate();
+        match kind {
+            SessionCommandKind::SelectVideo => handle.set_video_track(request, selector),
+            SessionCommandKind::SelectAudio => handle.set_audio_track(request, selector),
+            SessionCommandKind::SelectSubtitle => handle.set_subtitle_track(request, selector),
+            other => {
+                return Err(CommandError::new(
+                    Stage::Control,
+                    ErrorCode::Internal,
+                    format!(
+                        "submit_selector_and_await serves the selector commands, not {other:?}"
+                    ),
+                ));
+            }
+        }
+        .map_err(|error| session_error_wire(&error))?;
+        self.await_receipt(request)
+    }
+
+    /// Record one SYNTHESIZED wire event onto the host's trail
+    /// (FX10-A05's screenshot lane's arrival truth — the
+    /// `video.screenshot-saved` completion is host-minted, never
+    /// engine output): mint the next seq after the last observed event
+    /// and append. Deliberately NOT staleness-filtered — a synthesized
+    /// event is a deliberate completion, never pipeline staleness.
+    /// `[PROPOSAL: the mint is last-observed + 1, so an engine event
+    /// landing with the same seq afterwards would duplicate it — a
+    /// monotonic host-side seq offset joins with the control-protocol
+    /// card]`
+    pub(crate) fn record_wire_event(&mut self, mut event: commands::WireEvent) {
+        event.seq = self.events.last().map_or(1, |last| last.seq.saturating_add(1));
+        self.events.push(event);
+    }
+
+    /// The media lane's live state (FX10-A04's sibling module — the
+    /// chapter/bookmark verbs' pure half; the per-media lifetime rides
+    /// the session-closed reset in [`CliHost::teardown_session_scoped`]).
+    pub(crate) fn media_lane(&mut self) -> &mut crate::media_lane::MediaLane {
+        &mut self.media
     }
 
     /// The `subtitle.add-file` verb (class A — §2.8's shape): load
@@ -1784,6 +1938,556 @@ impl CliHost {
         Ok(CommandResult::AppliedScale { scale })
     }
 
+    // -- the playlist verbs (§2.9 — FX10-A03, the host lane over the
+    // FX10-A01 QueueModel; A08's dispatch arms call these exact names) ----
+
+    /// The `playlist.enqueue` verb (class S — the model edit, nothing
+    /// opens, command.rs:333): the queue assigns the item its handle
+    /// (1-based, never reused) and the answer is that id.
+    ///
+    /// Sessionless by design — the queue is host-global state; a
+    /// playlist fills before anything plays.
+    pub(crate) fn playlist_enqueue(
+        &mut self,
+        source: commands::catalog::types::SourceSpec,
+        title: Option<String>,
+    ) -> Result<CommandResult, CommandError> {
+        let id = self.queue.enqueue(PlaylistEnqueueItem { source, title });
+        Ok(CommandResult::PlaylistItem { id })
+    }
+
+    /// The `playlist.enqueue-many` verb (class S — the atomic batch):
+    /// an EMPTY batch enqueues nothing and answers the catalog's own
+    /// invalid-argument refusal (command.rs:344 — the model keeps
+    /// "empty stays empty" and the caller owns the refusal).
+    pub(crate) fn playlist_enqueue_many(
+        &mut self,
+        items: Vec<PlaylistEnqueueItem>,
+    ) -> Result<CommandResult, CommandError> {
+        if items.is_empty() {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::InvalidArgument,
+                "playlist.enqueue-many needs at least one item (an empty batch enqueues nothing)",
+            ));
+        }
+        let ids = self.queue.enqueue_many(items);
+        Ok(CommandResult::PlaylistItems { ids })
+    }
+
+    /// The `playlist.play-item` verb (class A — the FULL open
+    /// lifecycle): close any live session, open the item's source,
+    /// settle, mark the queue's current. An absent id answers the
+    /// typed NotFound (never a guessed neighbor); a failing open
+    /// answers the open's own typed error with the queue's current
+    /// untouched — [`CliHost::open_queue_item`] moves the marker only
+    /// on success, so the previous current survives by construction.
+    ///
+    /// Sessionless by design: play-item is how a queue starts
+    /// playback (nothing needs to be playing already).
+    pub(crate) fn playlist_play_item(
+        &mut self,
+        id: PlaylistItemId,
+    ) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        if !self.queue.items().iter().any(|entry| entry.id == id) {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotFound,
+                format!("no queue item with id {} to play", id.0),
+            ));
+        }
+        self.open_queue_item(id)
+    }
+
+    /// The `playlist.next` verb (class A): advance the queue (the
+    /// model's advancement truth — repeat One repeats, All wraps,
+    /// Off walks insertion order) and run the full open lifecycle for
+    /// the target. The walk's honest `None` (the list end under
+    /// repeat Off, an exhausted shuffle walk, an empty queue) answers
+    /// the typed NotFound — never a wrap (wrapping is repeat's
+    /// business).
+    pub(crate) fn playlist_next(&mut self) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        let previous = self.queue.current_id();
+        let Some(target) = self.queue.advance() else {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotFound,
+                "no next item — the walk is at the list end under repeat Off \
+                 (set repeat All to wrap)",
+            ));
+        };
+        match self.open_queue_item(target.id) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                self.rollback_queue_current(previous);
+                Err(error)
+            }
+        }
+    }
+
+    /// The `playlist.prev` verb (class A): restart-then-rewind — the
+    /// model's 10 s jump-prev convention (chapters.rs's rule): more
+    /// than 10 s elapsed restarts the current item; a near-start
+    /// position rewinds to the previous item in insertion order. The
+    /// first item near-start answers None from the model and the host
+    /// CLAMPS to a restart of it (the chapters.rs:96-98 shape) — that
+    /// is the VLC convention this lane keeps. Nothing current answers
+    /// the typed NotReady (nothing to rewind from).
+    pub(crate) fn playlist_prev(&mut self) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        let Some(current) = self.queue.current_id() else {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotReady,
+                "no current item — playlist.prev needs a played item to rewind from",
+            ));
+        };
+        let elapsed_ns = self.position_us().saturating_mul(1000);
+        let Some(target) = self.queue.previous(elapsed_ns) else {
+            // The first item near-start: the model has nothing to
+            // rewind to — restart it (the clamp the model's docs leave
+            // to the host).
+            return self.open_queue_item(current);
+        };
+        match self.open_queue_item(target.id) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                self.rollback_queue_current(Some(current));
+                Err(error)
+            }
+        }
+    }
+
+    /// The `playlist.skip` verb (class A): the open lifecycle of the
+    /// item at `current + n` (negative goes back, 0 is the current
+    /// item — a restart). Nothing current answers the typed NotReady;
+    /// a target outside the list answers the typed OutOfRange with the
+    /// allowed range in the details — never a wrap (wrapping is
+    /// repeat's business).
+    pub(crate) fn playlist_skip(
+        &mut self,
+        n: i32,
+    ) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        let previous = self.queue.current_id();
+        let Some(current) = previous else {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotReady,
+                "no current item — playlist.skip steps from the playing item",
+            ));
+        };
+        let Some(target) = self.queue.step(n) else {
+            let position = self
+                .queue
+                .items()
+                .iter()
+                .position(|entry| entry.id == current);
+            let allowed = position.map_or((0_i64, 0_i64), |at| {
+                let last = self.queue.items().len().saturating_sub(1);
+                (-(at as i64), (last as i64) - (at as i64))
+            });
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::OutOfRange,
+                format!(
+                    "skip({n}) lands outside the list — the offset must stay within {}..{}",
+                    allowed.0,
+                    allowed.1
+                ),
+            )
+            .with_detail("allowed_range", format!("{}..{}", allowed.0, allowed.1)));
+        };
+        match self.open_queue_item(target.id) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                self.rollback_queue_current(previous);
+                Err(error)
+            }
+        }
+    }
+
+    /// The `playlist.remove` verb (class S — the answer is Unit):
+    /// the model deletes without renumbering; an absent id answers the
+    /// typed NotFound. **Removing the PLAYING item starts the advance
+    /// lifecycle** (catalog :365-366): the session playing the removed
+    /// item closes and its insertion-order successor — the item that
+    /// slid into its position, the wrap target under repeat All, else
+    /// nothing — opens through the full open lifecycle; no successor
+    /// is the honest STOP (the queue no longer owns what was playing,
+    /// so the session closes). A successor whose open fails answers
+    /// the open's own typed error (the removal itself has happened —
+    /// a retry of the same remove then answers NotFound).
+    ///
+    /// Removal uses insertion-order succession (the shuffle walk is
+    /// the Ended edge's advancement truth — a mid-list removal's
+    /// successor is its positional neighbor, deterministic and
+    /// UI-consistent).
+    pub(crate) fn playlist_remove(
+        &mut self,
+        id: PlaylistItemId,
+    ) -> Result<CommandResult, CommandError> {
+        let was_current = self.queue.current_id() == Some(id);
+        let position = self.queue.items().iter().position(|entry| entry.id == id);
+        if !self.queue.remove(id) {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotFound,
+                format!("no queue item with id {} to remove", id.0),
+            ));
+        }
+        if was_current
+            && self.engine.session_id().is_some()
+            && let Some(position) = position
+        {
+            self.advance_after_removal(position)?;
+        }
+        Ok(CommandResult::Unit)
+    }
+
+    /// The advance lifecycle a removal of the playing item starts:
+    /// the successor at the removed item's old position (its
+    /// insertion-order neighbor), the wrap target under repeat All
+    /// when the removed one was last, else nothing — and nothing means
+    /// the honest stop: the session itself closes.
+    fn advance_after_removal(&mut self, position: usize) -> Result<(), CommandError> {
+        let successor = self
+            .queue
+            .items()
+            .get(position)
+            .map(|entry| entry.id)
+            .or_else(|| {
+                (self.queue.repeat_mode() == RepeatMode::All)
+                    .then(|| self.queue.items().first().map(|entry| entry.id))
+                    .flatten()
+            });
+        match successor {
+            Some(id) => {
+                self.open_queue_item(id)?;
+            }
+            None => {
+                // The honest stop: nothing follows — close the session
+                // (the queue no longer owns what is playing).
+                let receipt = self.submit_and_await(SessionCommandKind::Close)?;
+                let _ = self.receipt_outcome(receipt)?;
+                self.session_closed();
+            }
+        }
+        Ok(())
+    }
+
+    /// The `playlist.move` verb (class S — the answer is Unit): the
+    /// item ends up AT `to_index` (its final position). The refusal
+    /// is disambiguated for the caller: an absent id answers the typed
+    /// NotFound; an out-of-range index answers the typed OutOfRange
+    /// with the allowed range in the details (the model refuses both
+    /// as one `false` — the host names which).
+    pub(crate) fn playlist_move(
+        &mut self,
+        id: PlaylistItemId,
+        to_index: u32,
+    ) -> Result<CommandResult, CommandError> {
+        if !self.queue.items().iter().any(|entry| entry.id == id) {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotFound,
+                format!("no queue item with id {} to move", id.0),
+            ));
+        }
+        if to_index as usize >= self.queue.items().len() {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::OutOfRange,
+                format!(
+                    "to_index {to_index} is beyond the list's last position ({})",
+                    self.queue.items().len() - 1
+                ),
+            )
+            .with_detail(
+                "allowed_range",
+                format!("0..={}", self.queue.items().len() - 1),
+            ));
+        }
+        if !self.queue.move_item(id, to_index) {
+            // Unreachable behind the two checks above (the model's
+            // refusal conditions are exactly those); surfaced typed
+            // rather than ignored.
+            return Err(CommandError::new(
+                Stage::Control,
+                ErrorCode::Internal,
+                "the queue model refused a move the checks above had cleared",
+            ));
+        }
+        Ok(CommandResult::Unit)
+    }
+
+    /// The `playlist.clear` verb (class S — the answer is Unit): the
+    /// model edit only — items, the current marker and the shuffle
+    /// bookkeeping reset; the id counter never rewinds. The engine is
+    /// NOT touched: the current item keeps playing (the catalog's
+    /// "stops playback if an item was playing" is realized downstream —
+    /// the Ended edge finds an empty queue and never advances, so the
+    /// playing media runs to its end and stops honestly), and the
+    /// `playlist.load(append=false)` composition — clear + enqueue,
+    /// "nothing opens, the current item keeps playing" (catalog :403) —
+    /// rides exactly this arm.
+    pub(crate) fn playlist_clear(&mut self) -> Result<CommandResult, CommandError> {
+        self.queue.clear();
+        Ok(CommandResult::Unit)
+    }
+
+    /// The `playlist.set-shuffle` verb (class S — the read-back says
+    /// what IS): the flag affects ADVANCEMENT ORDER ONLY (catalog
+    /// :383-384 — the list, `previous` and `step` keep insertion
+    /// order).
+    pub(crate) fn playlist_set_shuffle(
+        &mut self,
+        enabled: bool,
+    ) -> Result<CommandResult, CommandError> {
+        self.queue.set_shuffle(enabled);
+        Ok(CommandResult::AppliedBool {
+            value: self.queue.shuffle(),
+        })
+    }
+
+    /// The `playlist.set-repeat` verb (class S — the read-back).
+    pub(crate) fn playlist_set_repeat(
+        &mut self,
+        mode: RepeatMode,
+    ) -> Result<CommandResult, CommandError> {
+        self.queue.set_repeat(mode);
+        Ok(CommandResult::AppliedRepeat {
+            mode: self.queue.repeat_mode(),
+        })
+    }
+
+    /// The `playlist.save` verb (class S — the answer is Unit): m3u8
+    /// through the playlists crate's own canonical writer (the
+    /// round-trip law holds), json through the crate's existing
+    /// serde_json dep (the queue as the catalog's own wire items —
+    /// `PlaylistEnqueueItem` rows; a JSON save is a serialization,
+    /// NOT a loadable format yet — `playlist.load` reads m3u/pls/xspf
+    /// only, an honest asymmetry recorded here). xspf REFUSES typed —
+    /// no XSPF writer exists anywhere in the tree (REALITY-SCORE row
+    /// 079's write half) and this lane does not fabricate one. The
+    /// format: explicit, else inferred from the extension (m3u8/m3u,
+    /// json, xspf); an un-inferable extension answers the typed
+    /// invalid-argument.
+    ///
+    /// # Errors
+    /// Typed at each honest boundary: the format inference, the xspf
+    /// refusal, and the file write itself (`playlist`/`io`).
+    pub(crate) fn playlist_save(
+        &mut self,
+        path: std::path::PathBuf,
+        format: Option<PlaylistSaveFormat>,
+    ) -> Result<CommandResult, CommandError> {
+        let format = match format {
+            Some(format) => format,
+            None => match path.extension().and_then(|ext| ext.to_str()) {
+                Some("m3u8" | "m3u") => PlaylistSaveFormat::M3u8,
+                Some("json") => PlaylistSaveFormat::Json,
+                Some("xspf") => PlaylistSaveFormat::Xspf,
+                _ => {
+                    return Err(CommandError::new(
+                        Stage::Playlist,
+                        ErrorCode::InvalidArgument,
+                        "cannot infer the save format from the path's extension \
+                         (use .m3u8/.m3u, .json — or pass an explicit format)",
+                    ));
+                }
+            },
+        };
+        let write_failure = |error: std::io::Error| {
+            CommandError::new(
+                Stage::Playlist,
+                ErrorCode::Io,
+                format!("cannot write the playlist file: {error}"),
+            )
+        };
+        match format {
+            PlaylistSaveFormat::M3u8 => {
+                let playlist = self.queue_playlist_for_write();
+                std::fs::write(&path, playlists::write(&playlist)).map_err(write_failure)?;
+            }
+            PlaylistSaveFormat::Json => {
+                let items: Vec<PlaylistEnqueueItem> = self
+                    .queue
+                    .items()
+                    .iter()
+                    .map(|item| PlaylistEnqueueItem {
+                        source: item.source.clone(),
+                        title: item.title.clone(),
+                    })
+                    .collect();
+                let serialized = serde_json::to_string(&items).map_err(|error| {
+                    CommandError::new(
+                        Stage::Playlist,
+                        ErrorCode::Internal,
+                        format!("the queue did not serialize as JSON items: {error}"),
+                    )
+                })?;
+                std::fs::write(&path, serialized).map_err(write_failure)?;
+            }
+            PlaylistSaveFormat::Xspf => {
+                return Err(CommandError::new(
+                    Stage::Playlist,
+                    ErrorCode::Unsupported,
+                    "no XSPF writer exists (the parse half only — REALITY-SCORE row 079's \
+                     write half; an honest refusal, never a fabricated writer)",
+                ));
+            }
+        }
+        Ok(CommandResult::Unit)
+    }
+
+    /// The queue as the playlists crate's write model (the m3u8 save):
+    /// the location from the item's source (a file path or a URL,
+    /// verbatim — [`queue_location`]), the title verbatim, the duration
+    /// the extended-M3U `-1` unknown marker (the queue carries no
+    /// durations; `-1` is the format's own "unknown" convention).
+    fn queue_playlist_for_write(&self) -> playlists::Playlist {
+        let mut playlist = playlists::Playlist::new();
+        for item in self.queue.items() {
+            let mut entry = playlists::Entry::new(queue_location(item));
+            entry.duration = Some(-1.0);
+            entry.title = item.title.clone();
+            playlist.push(entry);
+        }
+        playlist
+    }
+
+    /// The `playlist.load` verb (class S — the answer is the item
+    /// ids): parse the file through FX10-A09's loader and insert the
+    /// entries. `append=false` composes clear + enqueue (the file IS
+    /// the new playlist); `append=true` enqueues behind the current
+    /// list. **Nothing opens** (catalog :403) — the current item
+    /// keeps playing; the queue's current marker clears with a
+    /// replace (the old current's id is gone) so the next navigation
+    /// starts from the new head.
+    ///
+    /// The refusals are ALL user-facing here — the loader's
+    /// not-a-playlist signal is the OPEN lane's fallback contract
+    /// only; an explicit load of a non-playlist is the honest "not a
+    /// playlist" (the A09 module's own taxonomy: CUE, parse
+    /// failures, the entry cap, an unreadable file).
+    pub(crate) fn playlist_load(
+        &mut self,
+        path: std::path::PathBuf,
+        append: bool,
+    ) -> Result<CommandResult, CommandError> {
+        let items = crate::playlist_files::load_playlist_file(&path)?;
+        let ids = if append {
+            self.queue.enqueue_many(items)
+        } else {
+            self.queue.clear();
+            self.queue.enqueue_many(items)
+        };
+        Ok(CommandResult::PlaylistItems { ids })
+    }
+
+    /// The playlist FILE open lane's landing (the branch
+    /// [`CliHost::open_session`] routes to): the file IS the new
+    /// playlist — the queue clears, the entries enqueue in file order,
+    /// and the FIRST item opens through the full open lifecycle (the
+    /// queue's current becomes it; playback then advances through the
+    /// queue at each Ended edge). An empty playlist file answers the
+    /// typed refusal — there is nothing to open.
+    fn open_playlist_file_items(
+        &mut self,
+        items: Vec<PlaylistEnqueueItem>,
+    ) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        self.queue.clear();
+        let ids = self.queue.enqueue_many(items);
+        let Some(first) = ids.first().copied() else {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::Unsupported,
+                "the playlist file carries no entries — nothing to open",
+            ));
+        };
+        self.open_queue_item(first)
+    }
+
+    /// The full open lifecycle for one queue item — the shared body of
+    /// `playlist.play-item`/`next`/`prev`/`skip`, the Ended-edge
+    /// auto-advance, and remove-the-playing-item's advance: close any
+    /// live session FIRST ([`CliHost::open_session`] refuses a live
+    /// session at its own live-session gate — hence close-first), open
+    /// the item's source, settle (the class-A pacing), then mark the
+    /// queue's current. An open failure answers the open's own typed
+    /// error with the queue's current untouched — the marker moves
+    /// only on success, so a caller whose model navigation already
+    /// moved it rolls it back ([`CliHost::rollback_queue_current`]).
+    fn open_queue_item(
+        &mut self,
+        id: PlaylistItemId,
+    ) -> Result<CommandOutcome<CommandResult>, CommandError> {
+        let Some(item) = self.queue.items().iter().find(|entry| entry.id == id).cloned() else {
+            return Err(CommandError::new(
+                Stage::Playlist,
+                ErrorCode::NotFound,
+                format!("no queue item with id {} to open", id.0),
+            ));
+        };
+        // 1. Close-first: the open path refuses a live session.
+        if self.engine.session_id().is_some() {
+            let receipt = self.submit_and_await(SessionCommandKind::Close)?;
+            let _ = self.receipt_outcome(receipt)?;
+            self.session_closed();
+        }
+        // 2. The open (its own typed refusals answer unchanged) + the
+        //    class-A settle.
+        let outcome = self.open_session(item.source, None, false, false)?;
+        self.settle();
+        // 3. The queue's current — only on success.
+        let _ = self.queue.play_item(id);
+        Ok(outcome)
+    }
+
+    /// Roll the queue's current back to `previous` after a
+    /// navigation's open failed. With no previous current there is
+    /// nothing to roll back TO and the pre-agreed `QueueModel` API
+    /// exposes no clear-current seam — the marker stays naming the
+    /// item that failed to open (the lane's one known imprecision,
+    /// recorded in the report's followups; a `clear_current` seam is
+    /// FX10-A01's to consider).
+    fn rollback_queue_current(&mut self, previous: Option<PlaylistItemId>) {
+        if let Some(previous) = previous {
+            let _ = self.queue.play_item(previous);
+        }
+    }
+
+    /// The Ended edge's auto-advance (FX10-A03, the queue's whole
+    /// reason to exist): one-shot per session end — when the engine
+    /// sits `Ended` and this session's end has not yet advanced, walk
+    /// the queue (the model's advancement truth: repeat One repeats,
+    /// All wraps in shuffle order when enabled, Off stops at the
+    /// list end) and run the full open lifecycle for the target —
+    /// playback advances through the queue headlessly. No next item
+    /// is the HONEST STOP: the engine already sits `Ended` and
+    /// nothing further happens. An auto-open's failure surfaces as
+    /// the host's fatal trail (`last_fatal` — the wire-visible marker
+    /// the runner prints; the queue's current names the item that
+    /// failed).
+    ///
+    /// Rides the FULL pumps only ([`CliHost::pump`],
+    /// [`CliHost::pump_wallclock_at`]) — after the tail play-out —
+    /// never the pipeline-only awaits (an awaited receipt must not
+    /// consume media).
+    fn auto_advance_at_end(&mut self) {
+        if self.engine.state() != SessionState::Ended || self.ended_edge_advanced {
+            return;
+        }
+        // One-shot FIRST: the open below resets the guard for the new
+        // session (its own end gets its own shot).
+        self.ended_edge_advanced = true;
+        let Some(next) = self.queue.advance() else {
+            return; // the honest stop
+        };
+        if let Err(error) = self.open_queue_item(next.id) {
+            self.last_fatal = Some(error);
+        }
+    }
+
     /// The settings-schema seam: one setting's value + meta.
     pub(crate) fn setting_get(&self, area: &str, key: &str) -> Result<CommandResult, CommandError> {
         let full = format!("{area}.{key}");
@@ -1853,6 +2557,45 @@ fn no_audio_limb() -> CommandError {
         ErrorCode::NotReady,
         "this session has no audio output to control (video-only or limb-less open)",
     )
+}
+
+/// Whether a [`CommandError`] is FX10-A09's **fallback signal** — the
+/// loader's not-a-playlist answer (`probe`/`unsupported` with the
+/// `classification` detail row) that the playlist FILE open lane treats
+/// as "continue down the normal media path", never a user-facing
+/// failure there (the two rows' contract; an EXPLICIT
+/// `playlist.load` surfaces the same error to the user instead).
+fn is_not_a_playlist_signal(error: &CommandError) -> bool {
+    error.stage == Stage::Probe
+        && error.code == ErrorCode::Unsupported
+        && error.details.contains_key("classification")
+}
+
+/// Whether a [`CommandError`] is the loader's READ-failure class —
+/// `input`/`inaccessible` with the `classification=unreadable` detail
+/// row (playlist_files.rs's `io_refusal`, the taxonomy's unreadable
+/// file row). A file that cannot be READ cannot be classified at all,
+/// so the playlist FILE open lane treats the class as the same FALLBACK
+/// SIGNAL as the not-a-playlist answer (classification-indeterminate):
+/// the normal media path's own access step answers for the file — exit
+/// 66 with V8's redacted path, never the playlist-labeled message. An
+/// EXPLICIT `playlist.load` still surfaces the loader's "cannot read
+/// the playlist file" refusal to the user (FX10-A09's own pin).
+fn is_playlist_read_failure(error: &CommandError) -> bool {
+    error.stage == Stage::Input
+        && error.code == ErrorCode::Inaccessible
+        && error.details.get("classification").map(String::as_str) == Some("unreadable")
+}
+
+/// One queue item's m3u location for the save lane: the file path or
+/// the URL, verbatim — the location's bytes stay the item's own truth
+/// (the loader's sibling rule re-resolves relatives on the way back
+/// in; absolute paths survive verbatim either way).
+fn queue_location(item: &crate::queue::QueueItem) -> String {
+    match &item.source {
+        commands::catalog::types::SourceSpec::File { path } => path.display().to_string(),
+        commands::catalog::types::SourceSpec::Url { url } => url.clone(),
+    }
 }
 
 /// The live audio session's controls (the frozen FX4-A01 contract):

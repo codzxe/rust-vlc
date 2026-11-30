@@ -50,7 +50,27 @@
 //! - [`host`]     — the [`host::CliHost`]: owns the `Engine`, pumps it
 //!   (the host's poll IS the session thread, 2.C2's invariant S1),
 //!   correlates receipts to requests, records events and state
-//!   history, and answers the class-S snapshot commands.
+//!   history, and answers the class-S snapshot commands — plus the
+//!   FX10-A03 playlist lane (the `queue` field, the 13 handlers, the
+//!   playlist FILE open branch, and the Ended edge's auto-advance) and
+//!   the A04/A05 interlock seams (`media_lane`, `record_wire_event`,
+//!   `submit_selector_and_await`).
+//! - [`queue`]     — the playlist queue model (FX10-A01): the pure
+//!   list semantics behind the 13 `playlist.*` verbs — ids, order,
+//!   remove/move/clear, and the shuffle/repeat advancement truth the
+//!   host lane and the Ended-edge auto-advance walk.
+//! - [`media_lane`] — the chapter/bookmark verbs' host lane (FX10-A04):
+//!   the `MediaLane` state (the engine's bookmark list — per-media
+//!   lifetime reset at session close) and the five
+//!   `media.*-chapter(s)`/`media.*-bookmark(s)` handlers.
+//! - [`playback_lane`] — the frame-step/track-selection/screenshot
+//!   verbs' host lane (FX10-A05): `playback.step-frame`, the
+//!   `tracks.set-video/audio-track` switch flows, and
+//!   `video.take-screenshot` over the host's seams.
+//! - [`playlist_files`] — the playlist FILE loader (FX10-A09): probe →
+//!   per-format parse → catalog enqueue items — the loader behind
+//!   `playlist.load` and the open lane's playlist-first branch (the
+//!   not-a-playlist typed error IS the open lane's fallback signal).
 //! - [`dispatch`] — [`dispatch::lumen_dispatch`]: the one entry; the
 //!   served-command table and the honest typed refusals for the rest
 //!   of the catalog.
@@ -89,8 +109,12 @@ pub mod dispatch;
 pub mod exit;
 pub mod help;
 pub mod host;
+pub mod media_lane;
 pub mod parse;
+pub mod playback_lane;
 pub mod pipeline_host;
+pub mod playlist_files;
+pub mod queue;
 pub mod run;
 
 /// The event-throttle seam's source trait, re-exported for the hosts
