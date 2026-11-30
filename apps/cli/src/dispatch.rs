@@ -17,7 +17,13 @@
 //! (`tracks.set-subtitle-track` + `subtitle.add-file`/`set-sync`/
 //! `set-encoding`/`set-scale`, composed over the engine's
 //! `SelectSubtitle` session command and the live session's sidecar
-//! lane — FX9's dead-surface fix). [`SERVED`]
+//! lane — FX9's dead-surface fix), plus FX10's registrar set (this
+//! wave, F3.3/F3.4): the thirteen `playlist.*` verbs over the host's
+//! queue lane (FX10-A03), the five `media.*` chapter/bookmark verbs
+//! over the media navigation lane (FX10-A04), and
+//! `playback.step-frame` + `tracks.set-video-track`/`set-audio-track`
+//! + `video.take-screenshot` over the playback lane (FX10-A05 — the
+//! rows 105/108-110/136-138 dead-surface class). [`SERVED`]
 //! is that set as data; the `--help` synopsis ([`crate::help`]) is
 //! tested against it, so the two cannot drift. Every other catalog id
 //! answers the honest typed refusal `unsupported-for-host` naming
@@ -64,6 +70,28 @@ pub const SERVED: &[CommandId] = &[
     CommandId::SubtitleSetSync,
     CommandId::SubtitleSetEncoding,
     CommandId::SubtitleSetScale,
+    CommandId::PlaylistEnqueue,
+    CommandId::PlaylistEnqueueMany,
+    CommandId::PlaylistPlayItem,
+    CommandId::PlaylistNext,
+    CommandId::PlaylistPrev,
+    CommandId::PlaylistSkip,
+    CommandId::PlaylistRemove,
+    CommandId::PlaylistMove,
+    CommandId::PlaylistClear,
+    CommandId::PlaylistSetShuffle,
+    CommandId::PlaylistSetRepeat,
+    CommandId::PlaylistSave,
+    CommandId::PlaylistLoad,
+    CommandId::MediaGetChapters,
+    CommandId::MediaSetChapter,
+    CommandId::MediaGetBookmarks,
+    CommandId::MediaAddBookmark,
+    CommandId::MediaRemoveBookmark,
+    CommandId::PlaybackStepFrame,
+    CommandId::TracksSetVideoTrack,
+    CommandId::TracksSetAudioTrack,
+    CommandId::VideoTakeScreenshot,
     CommandId::SystemGetEngineInfo,
     CommandId::SystemListCommands,
     CommandId::ConfigGetSetting,
@@ -196,6 +224,61 @@ fn route(
         Command::SubtitleSetScale { scale } => Ok(CommandOutcome::Completed(
             host.subtitle_set_scale(*scale)?,
         )),
+        // ---- the playlist verbs (§2.9 — FX10-A03, the queue lane over
+        // FX10-A01's model; class S for the model edits — the answer is
+        // the queue's own read-back (ids from its counter, the applied
+        // mode flags, Unit) — and class A for the four navigation verbs
+        // whose FULL open lifecycle answers the engine's accept) ----
+        Command::PlaylistEnqueue { source, title } => Ok(CommandOutcome::Completed(
+            host.playlist_enqueue(source.clone(), title.clone())?,
+        )),
+        Command::PlaylistEnqueueMany { items } => Ok(CommandOutcome::Completed(
+            host.playlist_enqueue_many(items.clone())?,
+        )),
+        Command::PlaylistPlayItem { id } => host.playlist_play_item(*id),
+        Command::PlaylistNext => host.playlist_next(),
+        Command::PlaylistPrev => host.playlist_prev(),
+        Command::PlaylistSkip { n } => host.playlist_skip(*n),
+        Command::PlaylistRemove { id } => Ok(CommandOutcome::Completed(
+            host.playlist_remove(*id)?,
+        )),
+        Command::PlaylistMove { id, to_index } => Ok(CommandOutcome::Completed(
+            host.playlist_move(*id, *to_index)?,
+        )),
+        Command::PlaylistClear => Ok(CommandOutcome::Completed(host.playlist_clear()?)),
+        Command::PlaylistSetShuffle { enabled } => Ok(CommandOutcome::Completed(
+            host.playlist_set_shuffle(*enabled)?,
+        )),
+        Command::PlaylistSetRepeat { mode } => Ok(CommandOutcome::Completed(
+            host.playlist_set_repeat(*mode)?,
+        )),
+        Command::PlaylistSave { path, format } => Ok(CommandOutcome::Completed(
+            host.playlist_save(path.clone(), *format)?,
+        )),
+        Command::PlaylistLoad { path, append } => Ok(CommandOutcome::Completed(
+            host.playlist_load(path.clone(), *append)?,
+        )),
+        // ---- the media navigation verbs (§2.10 — FX10-A04, the
+        // chapter/bookmark lane: class S reads answer the live session's
+        // own rows, `media.set-chapter` composes the engine's chapter
+        // resolution with the seek lane's class-A accept) ----
+        Command::MediaGetChapters => Ok(CommandOutcome::Completed(host.media_get_chapters()?)),
+        Command::MediaSetChapter { index } => host.media_set_chapter(*index),
+        Command::MediaGetBookmarks => Ok(CommandOutcome::Completed(host.media_get_bookmarks()?)),
+        Command::MediaAddBookmark { time, label } => Ok(CommandOutcome::Completed(
+            host.media_add_bookmark(time.0, label.clone())?,
+        )),
+        Command::MediaRemoveBookmark { id } => Ok(CommandOutcome::Completed(
+            host.media_remove_bookmark(*id)?,
+        )),
+        // ---- the playback lane (§2.4/§2.5/§2.7 — FX10-A05: the
+        // frame-step seek composition, the seven-step A/V switch flow,
+        // and the renderer readback — all class A, the arrival truth
+        // in the wire events) ----
+        Command::PlaybackStepFrame { direction } => host.playback_step_frame(*direction),
+        Command::TracksSetVideoTrack { selector } => host.tracks_set_video_track(*selector),
+        Command::TracksSetAudioTrack { selector } => host.tracks_set_audio_track(*selector),
+        Command::VideoTakeScreenshot { path } => host.video_take_screenshot(path.clone()),
         Command::SystemGetEngineInfo => Ok(CommandOutcome::Completed(CommandResult::EngineInfo {
             info: crate::host::engine_info(),
         })),
@@ -247,6 +330,16 @@ fn command_id_string(command: &Command) -> String {
         Err(_) => "(unserializable)".to_string(),
     }
 }
+/// The owning subsystem for an unserved catalog id (the refusal's
+/// detail rows). FX10's registrar set leaves the `playlist.` /
+/// `media.` branches and the `playback.step-` half of the rate
+/// branch dead **via the unserved path** (every `playlist.*`,
+/// `media.*` and `playback.step-frame` catalog id is now served) —
+/// kept in place as the forward-compatible refusal owners for future
+/// catalog growth, the FX9-A01 "subtitle." precedent: a yet-unserved
+/// `video.set-*`/`tracks.set-secondary-audio`/`playback.set-*` id
+/// still routes through the live `video.` / `tracks.set-` /
+/// `playback.set-` twins below.
 fn owner_of(id: &str) -> &'static str {
     if id.starts_with("playlist.") {
         "the playlist model is a Phase-4 card"
@@ -402,11 +495,14 @@ mod tests {
     }
 
     /// The served table and the help synopsis are the same set — the
-    /// two cannot drift (the card's own cross-check).
+    /// two cannot drift (the card's own cross-check). FX10's registrar
+    /// set grew the table 25 → 47 (13 playlist + 5 media + the
+    /// step-frame/track-select/screenshot four).
     #[test]
     fn served_table_matches_the_help_synopsis() {
         let synopsis = crate::help::synopsis_catalog_ids();
         let served = SERVED.to_vec();
+        assert_eq!(served.len(), 47, "the served set's FX10 size");
         assert_eq!(synopsis.len(), served.len(), "synopsis rows vs SERVED");
         for id in served {
             assert!(synopsis.contains(&id), "{id} missing from --help");

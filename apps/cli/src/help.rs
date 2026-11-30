@@ -75,6 +75,21 @@ pub const SUBCOMMANDS: &[(&str, &str, &str)] = &[
         "the session's subtitle lane (sidecar files, sync/encoding/scale + track selection, class S/A, answered with the applied truth)",
     ),
     (
+        "enqueue <path> | enqueue-many <items> | play-item <id> | next | prev | skip <n> | remove <id> | move <id> <i> | clear | set-shuffle <on|off> | set-repeat <off|one|all> | save <path> | load <path> (machine mode)",
+        "playlist.enqueue / playlist.enqueue-many / playlist.play-item / playlist.next / playlist.prev / playlist.skip / playlist.remove / playlist.move / playlist.clear / playlist.set-shuffle / playlist.set-repeat / playlist.save / playlist.load",
+        "the host's queue (ids from its counter, the applied shuffle/repeat modes, the open lifecycles of play-item/next/prev/skip; save/load through the playlist-file lane)",
+    ),
+    (
+        "chapters | set-chapter <i> | bookmarks | add-bookmark <µs> | remove-bookmark <id> (machine mode)",
+        "media.get-chapters / media.set-chapter / media.get-bookmarks / media.add-bookmark / media.remove-bookmark",
+        "the session's chapter rows and bookmark list (set-chapter rides the seek lane; remove answers the updated list)",
+    ),
+    (
+        "step-frame <next|previous> | set-video-track <sel> | set-audio-track <sel> | screenshot <path> (machine mode)",
+        "playback.step-frame / tracks.set-video-track / tracks.set-audio-track / video.take-screenshot",
+        "the frame-step seek, the A/V switch flow, and the renderer readback (class A; the arrival truths stream as wire events)",
+    ),
+    (
         "engine-info",
         "system.get-engine-info",
         "engine self-description",
@@ -313,6 +328,43 @@ fn catalog_ids(id: &str) -> Vec<CommandId> {
                 CommandId::SubtitleSetScale,
             ]
         }
+        "playlist.enqueue / playlist.enqueue-many / playlist.play-item / playlist.next / playlist.prev / playlist.skip / playlist.remove / playlist.move / playlist.clear / playlist.set-shuffle / playlist.set-repeat / playlist.save / playlist.load" =>
+        {
+            vec![
+                CommandId::PlaylistEnqueue,
+                CommandId::PlaylistEnqueueMany,
+                CommandId::PlaylistPlayItem,
+                CommandId::PlaylistNext,
+                CommandId::PlaylistPrev,
+                CommandId::PlaylistSkip,
+                CommandId::PlaylistRemove,
+                CommandId::PlaylistMove,
+                CommandId::PlaylistClear,
+                CommandId::PlaylistSetShuffle,
+                CommandId::PlaylistSetRepeat,
+                CommandId::PlaylistSave,
+                CommandId::PlaylistLoad,
+            ]
+        }
+        "media.get-chapters / media.set-chapter / media.get-bookmarks / media.add-bookmark / media.remove-bookmark" =>
+        {
+            vec![
+                CommandId::MediaGetChapters,
+                CommandId::MediaSetChapter,
+                CommandId::MediaGetBookmarks,
+                CommandId::MediaAddBookmark,
+                CommandId::MediaRemoveBookmark,
+            ]
+        }
+        "playback.step-frame / tracks.set-video-track / tracks.set-audio-track / video.take-screenshot" =>
+        {
+            vec![
+                CommandId::PlaybackStepFrame,
+                CommandId::TracksSetVideoTrack,
+                CommandId::TracksSetAudioTrack,
+                CommandId::VideoTakeScreenshot,
+            ]
+        }
         "system.get-engine-info" => vec![CommandId::SystemGetEngineInfo],
         "system.list-commands" => vec![CommandId::SystemListCommands],
         "config.get-setting / config.set-setting" => {
@@ -460,8 +512,8 @@ mod tests {
         let ids = synopsis_catalog_ids();
         assert_eq!(
             ids.len(),
-            25,
-            "one per catalog-serving synopsis row (the settings row counts twice, the audio and subtitle rows five times each)"
+            47,
+            "one per catalog-serving synopsis row (the settings row counts twice, the audio and subtitle rows five times each, the FX10 rows thirteen + five + four)"
         );
         // Distinct by construction of the table; spot-pin two.
         assert!(ids.contains(&CommandId::SessionOpen));
@@ -479,5 +531,31 @@ mod tests {
         assert!(ids.contains(&CommandId::SubtitleSetSync));
         assert!(ids.contains(&CommandId::SubtitleSetEncoding));
         assert!(ids.contains(&CommandId::SubtitleSetScale));
+        // The FX10-A08 playlist row parses to its thirteen catalog ids.
+        assert!(ids.contains(&CommandId::PlaylistEnqueue));
+        assert!(ids.contains(&CommandId::PlaylistEnqueueMany));
+        assert!(ids.contains(&CommandId::PlaylistPlayItem));
+        assert!(ids.contains(&CommandId::PlaylistNext));
+        assert!(ids.contains(&CommandId::PlaylistPrev));
+        assert!(ids.contains(&CommandId::PlaylistSkip));
+        assert!(ids.contains(&CommandId::PlaylistRemove));
+        assert!(ids.contains(&CommandId::PlaylistMove));
+        assert!(ids.contains(&CommandId::PlaylistClear));
+        assert!(ids.contains(&CommandId::PlaylistSetShuffle));
+        assert!(ids.contains(&CommandId::PlaylistSetRepeat));
+        assert!(ids.contains(&CommandId::PlaylistSave));
+        assert!(ids.contains(&CommandId::PlaylistLoad));
+        // The FX10-A08 chapters/bookmarks row parses to its five ids.
+        assert!(ids.contains(&CommandId::MediaGetChapters));
+        assert!(ids.contains(&CommandId::MediaSetChapter));
+        assert!(ids.contains(&CommandId::MediaGetBookmarks));
+        assert!(ids.contains(&CommandId::MediaAddBookmark));
+        assert!(ids.contains(&CommandId::MediaRemoveBookmark));
+        // The FX10-A08 step-frame/track-select/screenshot row parses to
+        // its four ids.
+        assert!(ids.contains(&CommandId::PlaybackStepFrame));
+        assert!(ids.contains(&CommandId::TracksSetVideoTrack));
+        assert!(ids.contains(&CommandId::TracksSetAudioTrack));
+        assert!(ids.contains(&CommandId::VideoTakeScreenshot));
     }
 }

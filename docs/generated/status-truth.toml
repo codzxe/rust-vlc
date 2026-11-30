@@ -29,11 +29,11 @@
 
 [summary]
 catalog_commands = 69
-catalog_commands_wired = 25
+catalog_commands_wired = 47
 decoder_families = 15
 decoder_families_shipped = 15
-host_verbs = 23
-host_verbs_wired = 22
+host_verbs = 39
+host_verbs_wired = 35
 
 [[decoder_family]]
 name = "aac-lc"
@@ -113,117 +113,197 @@ source = "apps/cli/src/pipeline_host.rs:332"
 [[host_verb]]
 name = "audio_get_volume"
 wired = true
-source = "apps/cli/src/host.rs:1459"
+source = "apps/cli/src/host.rs:1553"
 
 [[host_verb]]
 name = "audio_set_balance"
 wired = true
-source = "apps/cli/src/host.rs:1505"
+source = "apps/cli/src/host.rs:1599"
 
 [[host_verb]]
 name = "audio_set_eq"
 wired = true
-source = "apps/cli/src/host.rs:1540"
+source = "apps/cli/src/host.rs:1634"
 
 [[host_verb]]
 name = "audio_set_muted"
 wired = true
-source = "apps/cli/src/host.rs:1477"
+source = "apps/cli/src/host.rs:1571"
 
 [[host_verb]]
 name = "audio_set_volume"
 wired = true
-source = "apps/cli/src/host.rs:1437"
+source = "apps/cli/src/host.rs:1531"
 
 [[host_verb]]
 name = "command_listings"
 wired = true
-source = "apps/cli/src/host.rs:2146"
+source = "apps/cli/src/host.rs:2889"
 
 [[host_verb]]
 name = "current_time"
 wired = true
-source = "apps/cli/src/host.rs:1390"
+source = "apps/cli/src/host.rs:1484"
 
 [[host_verb]]
 name = "dispatch_seek"
 wired = true
-source = "apps/cli/src/host.rs:1108"
+source = "apps/cli/src/host.rs:1174"
 
 [[host_verb]]
 name = "duration"
 wired = true
-source = "apps/cli/src/host.rs:1372"
+source = "apps/cli/src/host.rs:1466"
 
 [[host_verb]]
 name = "engine_info"
 wired = true
-source = "apps/cli/src/host.rs:2109"
+source = "apps/cli/src/host.rs:2852"
 
 [[host_verb]]
 name = "media_info"
 wired = true
-source = "apps/cli/src/host.rs:1332"
+source = "apps/cli/src/host.rs:1419"
+
+[[host_verb]]
+name = "media_lane"
+wired = false
+source = "apps/cli/src/host.rs:1858"
 
 [[host_verb]]
 name = "open_session"
 wired = true
-source = "apps/cli/src/host.rs:930"
+source = "apps/cli/src/host.rs:958"
+
+[[host_verb]]
+name = "playlist_clear"
+wired = true
+source = "apps/cli/src/host.rs:2232"
+
+[[host_verb]]
+name = "playlist_enqueue"
+wired = true
+source = "apps/cli/src/host.rs:1950"
+
+[[host_verb]]
+name = "playlist_enqueue_many"
+wired = true
+source = "apps/cli/src/host.rs:1963"
+
+[[host_verb]]
+name = "playlist_load"
+wired = true
+source = "apps/cli/src/host.rs:2372"
+
+[[host_verb]]
+name = "playlist_move"
+wired = true
+source = "apps/cli/src/host.rs:2183"
+
+[[host_verb]]
+name = "playlist_next"
+wired = true
+source = "apps/cli/src/host.rs:2009"
+
+[[host_verb]]
+name = "playlist_play_item"
+wired = true
+source = "apps/cli/src/host.rs:1988"
+
+[[host_verb]]
+name = "playlist_prev"
+wired = true
+source = "apps/cli/src/host.rs:2036"
+
+[[host_verb]]
+name = "playlist_remove"
+wired = true
+source = "apps/cli/src/host.rs:2124"
+
+[[host_verb]]
+name = "playlist_save"
+wired = true
+source = "apps/cli/src/host.rs:2278"
+
+[[host_verb]]
+name = "playlist_set_repeat"
+wired = true
+source = "apps/cli/src/host.rs:2252"
+
+[[host_verb]]
+name = "playlist_set_shuffle"
+wired = true
+source = "apps/cli/src/host.rs:2241"
+
+[[host_verb]]
+name = "playlist_skip"
+wired = true
+source = "apps/cli/src/host.rs:2066"
 
 [[host_verb]]
 name = "receipt_outcome"
 wired = true
-source = "apps/cli/src/host.rs:909"
+source = "apps/cli/src/host.rs:937"
+
+[[host_verb]]
+name = "record_wire_event"
+wired = false
+source = "apps/cli/src/host.rs:1850"
 
 [[host_verb]]
 name = "session_closed"
 wired = true
-source = "apps/cli/src/host.rs:1086"
+source = "apps/cli/src/host.rs:1152"
 
 [[host_verb]]
 name = "set_subtitle_track"
 wired = true
-source = "apps/cli/src/host.rs:1604"
+source = "apps/cli/src/host.rs:1698"
 
 [[host_verb]]
 name = "setting_get"
 wired = true
-source = "apps/cli/src/host.rs:1788"
+source = "apps/cli/src/host.rs:2492"
 
 [[host_verb]]
 name = "setting_set"
 wired = true
-source = "apps/cli/src/host.rs:1812"
+source = "apps/cli/src/host.rs:2516"
 
 [[host_verb]]
 name = "submit_and_await"
 wired = true
-source = "apps/cli/src/host.rs:894"
+source = "apps/cli/src/host.rs:922"
+
+[[host_verb]]
+name = "submit_selector_and_await"
+wired = false
+source = "apps/cli/src/host.rs:1815"
 
 [[host_verb]]
 name = "subtitle_add_file"
 wired = true
-source = "apps/cli/src/host.rs:1720"
+source = "apps/cli/src/host.rs:1874"
 
 [[host_verb]]
 name = "subtitle_set_encoding"
 wired = true
-source = "apps/cli/src/host.rs:1760"
+source = "apps/cli/src/host.rs:1914"
 
 [[host_verb]]
 name = "subtitle_set_scale"
 wired = true
-source = "apps/cli/src/host.rs:1779"
+source = "apps/cli/src/host.rs:1933"
 
 [[host_verb]]
 name = "subtitle_set_sync"
 wired = true
-source = "apps/cli/src/host.rs:1744"
+source = "apps/cli/src/host.rs:1898"
 
 [[host_verb]]
 name = "track_info_wire_host"
 wired = false
-source = "apps/cli/src/host.rs:1899"
+source = "apps/cli/src/host.rs:2642"
 
 [[catalog_command]]
 name = "AudioGetBalance"
@@ -312,19 +392,19 @@ source = "crates/commands/src/catalog/command.rs:462"
 [[catalog_command]]
 name = "MediaAddBookmark"
 id = "media.add-bookmark"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:438"
 
 [[catalog_command]]
 name = "MediaGetBookmarks"
 id = "media.get-bookmarks"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:434"
 
 [[catalog_command]]
 name = "MediaGetChapters"
 id = "media.get-chapters"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:424"
 
 [[catalog_command]]
@@ -348,13 +428,13 @@ source = "crates/commands/src/catalog/command.rs:415"
 [[catalog_command]]
 name = "MediaRemoveBookmark"
 id = "media.remove-bookmark"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:446"
 
 [[catalog_command]]
 name = "MediaSetChapter"
 id = "media.set-chapter"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:427"
 
 [[catalog_command]]
@@ -390,7 +470,7 @@ source = "crates/commands/src/catalog/command.rs:126"
 [[catalog_command]]
 name = "PlaybackStepFrame"
 id = "playback.step-frame"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:132"
 
 [[catalog_command]]
@@ -408,79 +488,79 @@ source = "crates/commands/src/catalog/command.rs:113"
 [[catalog_command]]
 name = "PlaylistClear"
 id = "playlist.clear"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:382"
 
 [[catalog_command]]
 name = "PlaylistEnqueue"
 id = "playlist.enqueue"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:335"
 
 [[catalog_command]]
 name = "PlaylistEnqueueMany"
 id = "playlist.enqueue-many"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:343"
 
 [[catalog_command]]
 name = "PlaylistLoad"
 id = "playlist.load"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:405"
 
 [[catalog_command]]
 name = "PlaylistMove"
 id = "playlist.move"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:374"
 
 [[catalog_command]]
 name = "PlaylistNext"
 id = "playlist.next"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:355"
 
 [[catalog_command]]
 name = "PlaylistPlayItem"
 id = "playlist.play-item"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:349"
 
 [[catalog_command]]
 name = "PlaylistPrev"
 id = "playlist.prev"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:358"
 
 [[catalog_command]]
 name = "PlaylistRemove"
 id = "playlist.remove"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:368"
 
 [[catalog_command]]
 name = "PlaylistSave"
 id = "playlist.save"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:397"
 
 [[catalog_command]]
 name = "PlaylistSetRepeat"
 id = "playlist.set-repeat"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:391"
 
 [[catalog_command]]
 name = "PlaylistSetShuffle"
 id = "playlist.set-shuffle"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:385"
 
 [[catalog_command]]
 name = "PlaylistSkip"
 id = "playlist.skip"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:361"
 
 [[catalog_command]]
@@ -582,7 +662,7 @@ source = "crates/commands/src/catalog/command.rs:147"
 [[catalog_command]]
 name = "TracksSetAudioTrack"
 id = "tracks.set-audio-track"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:162"
 
 [[catalog_command]]
@@ -600,7 +680,7 @@ source = "crates/commands/src/catalog/command.rs:169"
 [[catalog_command]]
 name = "TracksSetVideoTrack"
 id = "tracks.set-video-track"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:156"
 
 [[catalog_command]]
@@ -636,5 +716,5 @@ source = "crates/commands/src/catalog/command.rs:278"
 [[catalog_command]]
 name = "VideoTakeScreenshot"
 id = "video.take-screenshot"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:290"
