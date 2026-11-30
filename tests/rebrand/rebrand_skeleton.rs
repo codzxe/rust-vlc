@@ -171,6 +171,26 @@ fn pascal_case(name: &str) -> String {
     out
 }
 
+/// Case-insensitive count of `lumen` — the identity occurrences the
+/// rebrander rewrites in a free-text surface (Lumen, lumen, `lumen-tauri`):
+/// the derivation behind every living-content rewrite count below. Equals
+/// the tool's longest-first token scan (`rewrite_tokens` over
+/// `token_table`, rebrand.rs) whenever each identity occurrence is a
+/// standalone `Lumen`/`lumen` token — true for the README and both
+/// generated settings artifacts, whose identity content is name tokens
+/// only (a composite token such as `dev.lumen.Lumen` would count once for
+/// the tool and twice here; no such token exists in that content domain).
+fn identity_occurrences(text: &str) -> usize {
+    text.to_lowercase().matches("lumen").count()
+}
+
+/// The touched line's count grammar — `1 rewrite`, `N rewrites` — derived
+/// with the count (mirrors the `if rewrite.count == 1` branch rebrand.rs
+/// prints), never a pinned singular/plural.
+fn rewrite_word(count: usize) -> &'static str {
+    if count == 1 { "rewrite" } else { "rewrites" }
+}
+
 // ---- the acceptance test (fast tier) -----------------------------------------
 
 #[test]
@@ -433,26 +453,46 @@ fn nova_fixture_rebrand_passes_skeleton_assertions() {
 
     // --- (c) the report lists exactly the expected files ----------------------
 
-    // The README rewrite count is DERIVED from the source README (count the
-    // source-identity occurrences the rebrander will rewrite), never pinned:
-    // wave 24's docs truth pass (lane E, issue #58) legitimately edited the
-    // README and a stale pin (7 -> 6) failed the suite — the OF-2 derivation
-    // principle applies to every count that tracks living content.
+    // Every rewrite count that tracks LIVING content is DERIVED from the
+    // source file (count the identity occurrences the rebrander will
+    // rewrite), never pinned: wave 24's docs truth pass (lane E, issue #58)
+    // legitimately edited the README and a stale pin (7 -> 6) failed the
+    // suite; FX10-A06's eight engine-screen settings keys then regrew the
+    // two generated settings artifacts (the `video.screenshot-template`
+    // default `lumen-%ts%.png` row) and the stale pins (4 / 1) failed the
+    // suite the same way — the OF-2 derivation principle applies to every
+    // count that tracks living content, the generated settings artifacts
+    // included.
+    //
+    // The identity-SHAPE counts stay pinned: product.toml's 19 rewrites
+    // are the 19 identity fields the key-value rewriter rewrites
+    // (rebrand.rs `Identity::fields`), and tauri.conf.json's 3 are its
+    // installer tokens (productName / identifier / window title) — both
+    // track the identity model's shape, not the artifacts' content.
     let source_readme = fs::read_to_string(repo_root().join("README.md"))
         .unwrap_or_else(|e| unreachable!("source README unreadable: {e}"));
-    // Case-insensitive: the rebrander rewrites every identity occurrence
-    // (Lumen, lumen, dev.lumen) — 6 in the current README.
-    let lowered = source_readme.to_lowercase();
-    let readme_rewrites = lowered.matches("lumen").count();
+    let readme_rewrites = identity_occurrences(&source_readme);
+    let source_docs = fs::read_to_string(repo_root().join("schemas/generated/settings-docs.md"))
+        .unwrap_or_else(|e| unreachable!("source settings-docs.md unreadable: {e}"));
+    let docs_rewrites = identity_occurrences(&source_docs);
+    let source_help = fs::read_to_string(repo_root().join("schemas/generated/settings-help.txt"))
+        .unwrap_or_else(|e| unreachable!("source settings-help.txt unreadable: {e}"));
+    let help_rewrites = identity_occurrences(&source_help);
     let touched = report_lines(&out.stdout, "touched: ");
     assert_eq!(
         touched,
         [
             "product.toml (19 rewrites)",
             "apps/desktop-tauri/tauri.conf.json (3 rewrites)",
-            &format!("README.md ({readme_rewrites} rewrites)"),
-            "schemas/generated/settings-docs.md (1 rewrite)",
-            "schemas/generated/settings-help.txt (4 rewrites)",
+            &format!("README.md ({readme_rewrites} {})", rewrite_word(readme_rewrites)),
+            &format!(
+                "schemas/generated/settings-docs.md ({docs_rewrites} {})",
+                rewrite_word(docs_rewrites)
+            ),
+            &format!(
+                "schemas/generated/settings-help.txt ({help_rewrites} {})",
+                rewrite_word(help_rewrites)
+            ),
         ],
         "touched-surface report mismatch (stdout:\n{})",
         out.stdout
@@ -471,8 +511,9 @@ fn nova_fixture_rebrand_passes_skeleton_assertions() {
         );
     }
     // The totals line is derived from the same per-file counts the report
-    // carried above (never a pinned sum — the README count follows content).
-    let total_rewrites = 19 + 3 + readme_rewrites + 1 + 4;
+    // carried above (never a pinned sum — the README and settings-artifact
+    // counts follow content; the 19 / 3 identity-shape counts are stable).
+    let total_rewrites = 19 + 3 + readme_rewrites + docs_rewrites + help_rewrites;
     assert!(
         out.stdout.contains(&format!(
             "result: 5 surface(s) touched, {total_rewrites} rewrites, 4 asset(s) copied"
