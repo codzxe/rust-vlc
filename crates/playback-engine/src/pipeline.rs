@@ -768,13 +768,22 @@ pub(crate) struct Pipeline {
     decoder_cache: Vec<CachedDecoder>,
     /// Frames discarded from a seek's pre-roll presentation hold
     /// (M10, D-4): a superseded or failed seek's held frames are
-    /// stale by generation and never present — this is the rollback's
-    /// observable cost, handed to the caller by
+    /// stale by generation and never present, and the decode slice's
+    /// cap-overflow frames (the parked-walk drain) are dropped with
+    /// them — this is the rollback's and the overflow's observable
+    /// cost, handed to the caller by
     /// [`Pipeline::take_preroll_discarded`].
     preroll_discarded: u32,
     /// Frames dropped as stale during the last seek/switch flush
     /// (handed to the caller by [`Pipeline::take_seek_flush_stale`]
-    /// for the session's observability totals).
+    /// for the session's observability totals) — plus the packets
+    /// dropped at the demux routing boundary for tracks with no live
+    /// limb (deselected at open, or retired by a later switch) and
+    /// the retired limb's held `pending` packet: a selection
+    /// change's bounded, counted loss (FX10-R4c), never a silent
+    /// drop. The counter is drained at every switch and seek
+    /// boundary, so the loss surfaces with the boundary's own
+    /// observability totals.
     seek_flush_stale: u32,
     /// The limbs whose decoder newly flushed to `Drained` this tick
     /// (the `playback.end-of-track` candidates, card 3.B4) — a
@@ -867,13 +876,15 @@ pub(crate) struct ObserveWindow {
     /// The M10 presentation hold, keyed by track (limb swaps re-key
     /// it like the watches): frames decoded during a **seek's**
     /// pre-roll, in arrival order, per tracked limb. Bounded by
-    /// `hold_cap` (a hard per-track capacity — D-1); the decode slice
-    /// backpressures at the cap (packets stay in the bounded queues),
-    /// so the only path past it is a single decode call's burst,
-    /// which is dropped and counted, never buffered unboundedly. A
-    /// switch's re-prime never holds — its frames deliver straight
-    /// through (card 3.A3 step 7: the frame's delivery IS the
-    /// completion fact).
+    /// `hold_cap` (a hard per-track capacity — D-1): the decode slice
+    /// parks at the cap (packets stay in the bounded queues) — except
+    /// while the demux walk is parked on this limb's queue, where
+    /// parking the slice would starve the other limb's pre-roll
+    /// through the walk's single `pending` slot, so the slice pops
+    /// past the cap and the overflow frames are dropped and counted,
+    /// never buffered unboundedly. A switch's re-prime never holds —
+    /// its frames deliver straight through (card 3.A3 step 7: the
+    /// frame's delivery IS the completion fact).
     hold: Vec<HoldSlot>,
     /// The per-track hard capacity of the hold (the pre-roll budget:
     /// the decode-slice bound the seek flow carries).
@@ -959,6 +970,26 @@ impl ObserveWindow {
                 frames: &mut slot.frames,
                 cap,
             })
+    }
+
+    /// Whether an in-flight switch of `kind` still watches `track`
+    /// without having seen its first frame (card 3.A3 step 5: the
+    /// watched limb's delivery IS the completion fact). The switch
+    /// owner bit is set and the track's watch is un-latched — a
+    /// transient by construction (the watch latches at the first
+    /// delivered frame, and the window ends with the switch's
+    /// completion), so gating a decode slice's audio backpressure
+    /// on this fact is bounded to the window's own life (FX10-R4c:
+    /// a consumer ring parked by the retired limb's delivery would
+    /// otherwise starve the new limb's first frame, and the
+    /// end-of-stream drain that could rescue the window's completion
+    /// would park with it).
+    fn switch_watches(&self, track: TrackId, kind: MediaKind) -> bool {
+        self.owners.contains(WindowOwner::switch_for(kind))
+            && self
+                .saw
+                .iter()
+                .any(|entry| entry.track == track && !entry.saw_frame)
     }
 }
 
@@ -1274,6 +1305,7 @@ impl Pipeline {
                 frames: 0,
                 first: None,
                 stale_dropped: 0,
+                hold_discarded: 0,
                 // No hold: the flush's emissions are the OLD
                 // generation's reorder residue — the generation check
                 // drops them, they are never captured (M10). No
@@ -1321,6 +1353,7 @@ impl Pipeline {
                 frames: 0,
                 first: None,
                 stale_dropped: 0,
+                hold_discarded: 0,
                 // No hold, no latch: the parked decoder's residue is
                 // old-generation work — dropped at the generation
                 // check, never captured, never repeated (M10/M9).
@@ -1791,6 +1824,7 @@ impl Pipeline {
                 frames: 0,
                 first: None,
                 stale_dropped: 0,
+                hold_discarded: 0,
                 // No hold, no latch: the retired limb's residue is
                 // old-generation work — dropped at the generation
                 // check, never captured, never repeated (M10/M9).
@@ -1829,6 +1863,12 @@ impl Pipeline {
                 .as_ref()
                 .is_some_and(|packet| packet.track == retired)
             {
+                // Counted with the routing boundary's counter below: a
+                // selection change's loss is observable, never silent
+                // (FX10-R4c) — this switch's own outcome drains the
+                // counter, so the drop surfaces in the accept's
+                // observability totals.
+                self.seek_flush_stale = self.seek_flush_stale.saturating_add(1);
                 self.pending = None;
             }
         }
@@ -2188,13 +2228,20 @@ impl Pipeline {
     }
 
     /// Push one stamped packet into its limb's queue, holding it if
-    /// the queue is full. Packets for unwired tracks (subtitle/data
-    /// in v0) are dropped — they were never selected for decode.
+    /// the queue is full. Packets for tracks with no live limb
+    /// (deselected at open, or retired by a later switch) are
+    /// dropped by policy — counted, never silent, so the walk keeps
+    /// advancing past them to the selected limb's packets (FX10-R4c:
+    /// a retired track's interleaved packets must never park the
+    /// walk ahead of the newly-selected track's).
     fn push_packet(&mut self, packet: Packet) {
         let Some(limb) = self.limbs.iter().find(|limb| limb.track.id == packet.track) else {
             // Unwired track: not selected, dropped by policy (the
             // track list event already told the truth about
-            // selection).
+            // selection) — and the bounded loss is counted into the
+            // boundary counter, surfacing at the next switch/seek
+            // boundary's observability totals.
+            self.seek_flush_stale = self.seek_flush_stale.saturating_add(1);
             return;
         };
         let queue = Arc::clone(&limb.queue);
@@ -2235,9 +2282,17 @@ impl Pipeline {
     /// the sink seam with a generation check (doc 03 §5 checking
     /// point 5). While a seek is in flight the slice's frames are
     /// **captured into the M10 pre-roll hold** instead of the
-    /// consumer — and the slice backpressures at the hold's cap
-    /// (packets stay in the bounded queues; the pre-roll evidence
-    /// they already produced is what completes the seek).
+    /// consumer — and the slice parks at the hold's cap (packets
+    /// stay in the bounded queues; the pre-roll evidence they already
+    /// produced is what completes the seek) — unless the demux walk is
+    /// parked on that limb's queue, where the slice pops past the cap
+    /// and the overflow frames are dropped and counted instead (a full
+    /// hold must never starve the other limb's pre-roll through the
+    /// walk's single `pending` slot). While a **switch** is in flight
+    /// the slice (and its end-of-stream drain) is likewise never parked
+    /// by the consumer's audio backpressure for the watched limb: its
+    /// first delivery is the switch window's completion fact, and the
+    /// retired limb's own staged audio must not starve it (FX10-R4c).
     ///
     /// # Per-frame damage isolation (doc 03 §4.5(d), audit M9)
     ///
@@ -2271,6 +2326,17 @@ impl Pipeline {
         for limb in self.limbs.iter_mut() {
             let track_id = limb.track.id;
             let limb_kind = limb.track.kind;
+            // FX10-R4c: an in-flight switch still watching this limb's
+            // first frame (the window's un-latched watch) must not be
+            // parked by the consumer's audio backpressure — the gates
+            // below consult this hoisted fact. Read through the
+            // `window` field alone so the limbs' `iter_mut` borrow
+            // stays disjoint, and before the sink's scope (the sink's
+            // hold slot borrows the same window).
+            let switch_watched = self
+                .window
+                .as_ref()
+                .is_some_and(|window| window.switch_watches(track_id, limb_kind));
             // The **limb's** generation floor, not the pipeline-wide
             // scalar (card 3.A3): a switch mint advances the demux
             // stamp without invalidating the unchanged kind's
@@ -2287,6 +2353,7 @@ impl Pipeline {
             let sink_frames: u32;
             let sink_first: Option<Stamp>;
             let sink_stale: u32;
+            let sink_hold_discarded: u32;
             let sink_concealed: u32;
             let sink_last: Option<Frame>;
             let sink_last_end: Option<i64>;
@@ -2306,6 +2373,7 @@ impl Pipeline {
                     frames: 0,
                     first: None,
                     stale_dropped: 0,
+                    hold_discarded: 0,
                     // The concealment cache's slice-local half (M9):
                     // seeded from the limb, written back after the
                     // slice.
@@ -2315,13 +2383,31 @@ impl Pipeline {
                     hold: self.window.as_mut().and_then(|w| w.hold_slot(track_id)),
                 };
                 for _ in 0..budget.packets_per_limb {
-                    // Hold backpressure (M10, D-1): a full hold ends
+                    // Hold backpressure (M10, D-1): a full hold parks
                     // this limb's slice — the packets stay queued,
                     // bounded, and the seek completes on the evidence
                     // already held (a full slot implies the limb
                     // delivered, so this can never wedge the
-                    // pre-roll).
-                    if sink.hold_is_full() {
+                    // pre-roll on its own) — but only while the demux
+                    // walk is not parked on THIS limb's queue. When
+                    // the walk's single FIFO `pending` slot holds
+                    // this limb's packet, parking the slice would
+                    // starve the OTHER limb's pre-roll forever: the
+                    // walk cannot pass the parked packet, the demuxer
+                    // never reaches end-of-stream, and the seek
+                    // terminal never fires (FX10-R4's both-limbs
+                    // deadlock). With the walk parked here instead,
+                    // keep popping — the frames decoded past the cap
+                    // are dropped and counted (the pre-roll discard
+                    // counter): the hold's own overflow semantics,
+                    // bounded loss, never an unbounded buffer, never
+                    // a presentation against the frozen clock.
+                    if sink.hold_is_full()
+                        && !self
+                            .pending
+                            .as_ref()
+                            .is_some_and(|parked| parked.track == track_id)
+                    {
                         break;
                     }
                     // Ring backpressure (card 3.B3, doc 03 §8): a
@@ -2337,11 +2423,18 @@ impl Pipeline {
                     // parking here would deadlock a seek against the
                     // clock the seek itself froze (the boundary's
                     // ring flush makes room for the landing anyway).
+                    // NOR while an in-flight switch still watches this
+                    // limb's first frame (FX10-R4c): the watched
+                    // limb's delivery IS the switch window's completion
+                    // fact, and a ring parked by the retired limb's own
+                    // delivery (a headless host's ring only drains on
+                    // the caller's advance) would starve it forever.
                     // Video is never gated here: its boundedness is
                     // the scheduler window's (the hold below), which
                     // already backpressures by refusing.
                     if limb_kind == MediaKind::Audio
                         && sink.hold.is_none()
+                        && !switch_watched
                         && !consumer.ready_for(MediaKind::Audio)
                     {
                         break;
@@ -2430,29 +2523,40 @@ impl Pipeline {
                     }
                 }
                 // End-of-stream draining: flush the decoder until it
-                // reports `Drained`, bounded per tick. The same hold
-                // backpressure applies (a landing flush's frames are
-                // pre-roll frames too — held, not presented). The
-                // ring backpressure applies too (card 3.B3): an
+                // reports `Drained`, bounded per tick. A full hold
+                // refuses the flush's frames at the cap — dropped and
+                // counted (the pre-roll discard counter), never parked
+                // (FX10-R4): the drain gate is what makes the
+                // eof-gated completions honest, and a full hold proves
+                // delivery, never that the media ended (a landing
+                // flush's frames are pre-roll frames too — held when
+                // they fit, never presented against the frozen clock).
+                // The ring backpressure applies too (card 3.B3): an
                 // audio limb parked on a full device ring skips its
                 // flush this tick — the flush's frames would land in
                 // the same ring — and retries next tick once the
                 // pump has drained it (the EOF drain gate makes the
                 // terminal honest: `Drained` waits on the ring
-                // emptying anyway).
+                // emptying anyway). NOT while an in-flight switch
+                // still watches this limb's first frame (FX10-R4c):
+                // the drain is the switch window's completion path
+                // at end-of-stream (the flush's frames would be the
+                // watched limb's own first deliveries, else its
+                // `Drained` is the provably-never proof), and a ring
+                // parked by the retired limb's delivery would leave
+                // the window un-completable for as long as the
+                // caller withholds the advance.
                 if fatal.is_none()
                     && self.eof
                     && !limb.drained
                     && (limb_kind != MediaKind::Audio
                         || sink.hold.is_some()
+                        || switch_watched
                         || consumer.ready_for(MediaKind::Audio))
                 {
                     let queue_empty = limb.queue.usage().packets == 0;
                     if queue_empty && self.pending.is_none() {
                         for _ in 0..budget.flush_calls_per_limb {
-                            if sink.hold_is_full() {
-                                break;
-                            }
                             match limb.decoder.flush(&mut sink) {
                                 Ok(DecodeOutcome::Drained) => {
                                     limb.drained = true;
@@ -2477,6 +2581,7 @@ impl Pipeline {
                 sink_frames = sink.frames;
                 sink_first = sink.first;
                 sink_stale = sink.stale_dropped;
+                sink_hold_discarded = sink.hold_discarded;
                 sink_concealed = sink.concealed;
                 sink_last = sink.last;
                 sink_last_end = sink.last_end;
@@ -2496,6 +2601,10 @@ impl Pipeline {
                 .concealed_frames
                 .saturating_add(u64::from(sink_concealed));
             report.stale_frames = report.stale_frames.saturating_add(u64::from(sink_stale));
+            // M10: frames decoded past the hold's cap are pre-roll
+            // loss — counted into the seek's discard counter (the
+            // observability the terminal folds), never silent.
+            self.preroll_discarded = self.preroll_discarded.saturating_add(sink_hold_discarded);
             // The concealment cache follows the slice back into the
             // limb (the sink's latch or the frame it still holds).
             limb.last_frame = sink_last;
@@ -2561,6 +2670,10 @@ struct LimbSink<'a> {
     frames: u32,
     first: Option<Stamp>,
     stale_dropped: u32,
+    /// Frames refused by a full pre-roll hold (M10's cap, D-1):
+    /// bounded, counted loss folded into the pre-roll discard
+    /// counter — never a silent drop, never an unbounded buffer.
+    hold_discarded: u32,
     /// The pre-roll hold slot (M10): `None` outside a seek's
     /// pre-roll (frames deliver straight through) or during the seek
     /// flush itself (the flush's emissions are the old generation's
@@ -2660,8 +2773,10 @@ impl PrerollHoldSlot<'_> {
 
     /// Capture one frame. At capacity the frame is refused — the
     /// caller counts the loss (never buffered unboundedly, never
-    /// silently swallowed); reachable only through a single decode
-    /// call bursting past the whole slice's worth of frames.
+    /// silently swallowed); reachable through a decode slice
+    /// draining past the cap (the parked-walk overflow, FX10-R4) or a
+    /// single decode call bursting past the whole slice's worth of
+    /// frames.
     fn push(&mut self, frame: Frame) -> bool {
         if self.is_full() {
             return false;
@@ -2687,14 +2802,16 @@ impl FrameSink for LimbSink<'_> {
         }
         if let Some(hold) = self.hold.as_mut() {
             // M10: capture, do not deliver. A refusal here is the
-            // single-call-burst backstop — counted as a discard,
-            // never an unbounded buffer and never a pre-terminal
-            // presentation. The capture does not latch the
+            // cap's overflow — a parked-walk drain (FX10-R4) or a
+            // single decode call's burst — counted as a discard (the
+            // pre-roll discard counter), never an unbounded buffer and
+            // never a pre-terminal presentation. The capture does
+            // not latch the
             // concealment cache (`last`): a held frame is not
             // presented yet — the release path latches it at the
             // terminal, on the actual hand-off.
             if !hold.push(frame) {
-                self.stale_dropped = self.stale_dropped.saturating_add(1);
+                self.hold_discarded = self.hold_discarded.saturating_add(1);
             }
             self.frames = self.frames.saturating_add(1);
             if self.first.is_none() {
