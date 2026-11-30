@@ -1,3 +1,147 @@
+# Codec record — H.265/HEVC (decode) — current truth (2026-11-29)
+
+<!--FX10-A07 amendment (Devil-Fix wave FX10, 2026-11-29; FIX-PLAN §5
+F3.5 — the HEVC decision). This section supersedes BOTH 2026-10
+records preserved verbatim below (Record A, card 5.G2, dated
+2026-10-25; Record B, card 5.REC-2, dated 2026-10-24). History is
+kept — never deleted — under the dated markers in the History
+section.-->
+
+## FX10-A07 amendment (2026-11-29) — one dated truth
+
+### What the shipped binary does (rg-verified 2026-11-29)
+
+**An HEVC track is refused — typed, never silent.** The shipped
+decoder registry's dispatch (`HostDecoderProvider::decoder_for`,
+`apps/cli/src/pipeline_host.rs:255`) has **no `hevc` arm** — an HEVC
+descriptor falls to the catch-all `other` arm (`:405-409`), which
+answers `cli.codec_unavailable` with the source-derived refusal
+string (`codec_unavailable_message`, `:540-549`, over
+`LANDED_DECODER_FAMILIES`, `:453-529` — 15 families, `hevc` absent;
+the wave-13 F-003 single-sourcing, so the list cannot drift from the
+dispatch). `ErrorCode::Unsupported` maps to exit **65** (`EX_DATAERR`,
+`apps/cli/src/exit.rs:49-51`, pinned by the exit-table test at
+`:152`). Executed evidence, re-cited:
+
+- `audit/verify/W20-A02-reverification.md:103` — `lumen open
+  samples/sample-hevc.mp4` → `error: [decode.unsupported]:
+  unsupported (cli.codec_unavailable): no decoder for 'hevc' in this
+  build (landed: mjpeg, pcm, flac, mp3, mp2, vorbis, opus, aac-lc,
+  alac, adpcm, av1, h264)`, exit 65.
+- `audit/final/MP4-REALITY-TRACE.md:33` + `:68` — the same lane:
+  open exit **65**, state walk `Idle→Opening→Error→Idle`.
+
+(The audit-run refusal lists the 12 families that binary carried;
+the current source-derived list is 15 — vp9/dnxhd/pgssub landed after
+that run. The refusal itself is unchanged in kind: no hevc, exit 65.)
+
+### What the tree carries — and what never consumes it
+
+**The hardware seam is in-tree with ZERO shipped consumers.**
+
+- `crates/codecs/src/video/hevc/hw.rs` — 403 lines: the adapter
+  surface Record A describes (`HevcHwDecoder` trait `:248`,
+  `HevcHwBridge` `:290`, `HevcHwPath` `:335`), exported by
+  `hevc/mod.rs:52-53`.
+- `crates/codecs/src/video/hevc/decode.rs` — `HevcDecoder` (`:159`),
+  the codec-api `Decoder` (`impl Decoder` at `:537`) wrapping the
+  hw path.
+- `crates/codecs/tests/hevc_hw_path.rs` — the 17-test packetization
+  suite (fake adapter, no hardware needed; green per
+  `audit/fix/REALITY-RESCORE.md` §2.2 row 175 — the central wave
+  gate re-runs them; this doc-only agent runs no cargo).
+- Consumers: `rg 'HevcHw|HevcDecoder'` over `apps/` = **0 hits**;
+  zero hits anywhere outside `crates/codecs` (the only in-crate
+  mentions are `hevc/{mod,hw,decode}.rs` + the test suite). No
+  shipped host ever constructs a `HevcDecoder`, so the
+  `hevc.hw.*` configure-time refusal vocabulary Record A tables
+  below is unreachable from shipped entry — the refusal a user
+  actually receives is the registry catch-all above, not
+  `hevc.hw.*`.
+
+Reality classes (standing, unchanged): matrix row
+`platform-hwdecode-hevc` = **UNREACHABLE** — library real +
+linux-runnable tests, no per-OS adapter wired, no policy consumer
+(`audit/fix/REALITY-RESCORE.md` §2.2 row 175; the row's own dated
+note, `docs/feature-matrix.toml:2443`); `codec-video-hevc` =
+**SHALLOW** — honest partial: parse real, decode absent, refused
+exit 65 (`audit/final/REALITY-SCORE.md:321`);
+`codec-video-hevc-software` = **ACCURATE-ABSENT** (`:322`);
+`container-hevc-annexb` = **REAL** (`:313` — the 5.G1 parser +
+HVCC lane Record B evidences).
+
+### The contradiction this amendment closes (date-stamped)
+
+The record as shipped carried two mutually exclusive status claims in
+one file:
+
+| Half | Date | Claim | True at its own date? |
+|---|---|---|---|
+| Record A (card 5.G2, `:1-27` below) | 2026-10-25 | "hw decode-path seam delivered (card 5.G2)" — feeds every picture through `HevcHwDecoder::decode` | Yes for the **library tree** — 5.G2's code (hw.rs + decode.rs + the test suite) is in-tree today. No for any **shipped binary** — no host has ever constructed the decoder, before or since. |
+| Record B (card 5.REC-2, `:141-163` below) | 2026-10-24 | "The 5.G2 decode-path integration card is NOT landed ... no decode-path seam exists for HEVC yet" | Yes at 2026-10-24 (the wave-7 close still listed 5.G2 among the remaining cards); stale from 2026-10-25 onward. |
+
+Record B (2026-10-24) was consolidated first and was true then; one
+day later Record A (2026-10-25) was **prepended** when 5.G2 landed,
+without superseding B — leaving one file asserting both "seam
+delivered" and "no seam exists". Neither half ever stated the shipped
+truth above. This amendment is the supersession that should have
+landed with A; both records below are history, kept verbatim.
+
+### The decision (FIX-PLAN §5 F3.5): KEEP REFUSING
+
+F3.5 posed the either/or — "implement (large: new codec lane) or
+keep refusing and fix the matrix row's expectations (decide and
+document)". **The decision: keep refusing.** No new codec lane.
+
+1. **The hw seam stays Phase-7 adapter work.** Cards 7.B1/7.B2/7.B3
+   (VA-API / VideoToolbox / Media Foundation) plug into the in-tree
+   seam without touching this crate — the bridge list is the only
+   wiring; ADR-013 (the Linux VA-API lane) stays `[proposed]`. The
+   H.264 hw lane is in exactly the same shape (row 174, UNREACHABLE
+   from shipped entry) — no adapter is wired for either codec yet.
+2. **Software stays blocked on the two standing gates:** ADR-001's
+   young-crate conformance gate (rusty_h265 0.6.2 / rust_h265 0.1.0
+   unaudited — row 025's `blocked_reason`; the audit framework
+   `docs/dependencies/records/h264-software-decoder-audits.md` is the
+   recorded next step, R-02, doc 14 §2.2) + ADR-010 distribution
+   legality (`[proposed]`, decision deferred to user + counsel — the
+   §14 item for *distributing an HEVC decoder at all*).
+3. **Rationale.** FIX-PLAN §0: "Open no new feature lane until G1
+   closes" (G1 — an MP4 plays with picture and sound — is still
+   open); the typed refusal IS ADR-001's honest fallback and it
+   already ships (executed above); the matrix rows already carry the
+   honest classes (024 partial = parse-real/decode-absent; 025
+   blocked) — this amendment reconciles the record to the matrix,
+   not the reverse. **Zero status-column changes, either direction**;
+   matrix rows 024/025 gained only dated FX10 evidence/notes
+   pointing here (the FX8-A03 convention).
+
+### Next steps (updated 2026-11-29; Phase-6/Phase-7 positions unchanged)
+
+1. **Phase-7 adapters (7.B1–7.B3)** — the only decode path: wire the
+   per-OS bridges into the shipped registry (the bridge list is the
+   only wiring; conditional on the H.264 hw path landing, the
+   row-174/175 pairing). When one lands, regenerate this record
+   (dated) and re-score rows 024/175.
+2. **Phase-6 software decision point — unchanged:** run the
+   software-decoder audit framework over the HEVC candidates
+   (R-02, doc 14 §2.2); ADR-010 gates any distribution.
+3. **C-V6 acquisition for Main-10/4:4:4 lanes** (Record B's honest
+   corpus gap) — unchanged; own-demuxer entry forms likewise.
+4. Until then: every HEVC track on every machine answers the typed
+   refusal above — doc 04 §4.3 verbatim: the format is listed with
+   its real status, not smuggled in as "sometimes works".
+
+---
+
+# History — the two superseded records (kept verbatim, date-stamped)
+
+<!--Record A: card 5.G2, dated 2026-10-25. Superseded 2026-11-29 by
+the FX10-A07 amendment above. Kept verbatim — history is not
+deleted.-->
+
+## Record A — card 5.G2 (2026-10-25): claimed the hw seam delivered
+
 # Codec record — H.265/HEVC (decode)
 
 Status: **hw decode-path seam delivered (card 5.G2); playback
@@ -138,6 +282,13 @@ arrives with the Phase-7 per-OS adapters. Until then an HEVC track
 on any machine surfaces the typed `hevc.hw.*` refusal — doc 04
 §4.3's requirement verbatim: the format is listed with its real
 status, not smuggled in as "sometimes works".
+
+<!--Record B: card 5.REC-2, dated 2026-10-24 (one day before Record
+A). Superseded 2026-11-29 by the FX10-A07 amendment above. Kept
+verbatim — history is not deleted.-->
+
+## Record B — card 5.REC-2 (2026-10-24): claimed the seam not landed
+
 # Video record — HEVC/H.265 (parser; decode blocked)
 
 Records-consolidation entry (card 5.REC-2; evidence from card 5.G1,
