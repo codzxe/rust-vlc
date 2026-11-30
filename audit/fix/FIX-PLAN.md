@@ -216,6 +216,13 @@ REAL% re-scored and published in-tree.
 Ordered by user value per LOC already written (the code exists and is
 tested — the wiring is missing).
 
+**G1 note (2026-11-30, FX11-A02):** the hardware [VERIFY] items stay
+deferred — audible AAC on Windows hardware, the first green
+`audio-cpal-check` windows-latest CI lane, a Windows release smoke with an
+in-session seek, a user-watched end-to-end GUI run (`audit/fix/REALITY-RESCORE.md`
+§6, the FX11-A04 edition) — and the closing report (FX11-A03) owns the final
+deferred ledger.
+
 - **F3.1 Subtitles (the single biggest win).** 25,416 LOC, 267 tests,
   zero shipped consumers (rows 057–068: srt/vtt/ass/pgs/dvb/cc/vobsub +
   rasterizer + encoding-detection all UNREACHABLE). Wire: CLI verbs +
@@ -223,18 +230,71 @@ tested — the wiring is missing).
   the hidden cost** (today all glyphs render as solid blocks — no font
   backend); CC PAC range fix ships with F0.4n's cluster. Estimate: weeks,
   dominated by the rasterizer/font lane, not the parsers.
+  - **Stamp 2026-11-30 (FX11-A02): F3.1 — LANDED in FX9 (wave FX9,
+    2026-11-27).** The verb lane (FX9-A01), the font stack (FX9-A02 — swash
+    over the bundled DejaVu face), the CLI session compositing lane
+    (FX9-A03), the embedded PGS track lane (FX9-A04), the real-glyph render
+    threading (FX9-A05), the GUI subtitle track picker (FX9-A06), the
+    matrix sweep (FX9-A07) — 7 rows REAL at the FX9 re-score
+    (057/058/059/064/068/072/074). Evidence: `audit/fix/waves/FX9/FX9-A01.md`,
+    `audit/fix/waves/FX9/FX9-A02.md`, `audit/fix/waves/FX9/FX9-A03.md`,
+    `audit/fix/waves/FX9/FX9-A04.md`, `audit/fix/waves/FX9/FX9-A05.md`,
+    `audit/fix/waves/FX9/FX9-A06.md`, `audit/fix/waves/FX9/FX9-A07.md`,
+    and the re-score `audit/fix/waves/FX9/FX9-A08.md`.
 - **F3.2 Audio controls.** Volume/EQ/mute/balance end-to-end in UI + engine
   (F1.1 did the pipeline seam; this is the UI polish + persistence).
+  - **Stamp 2026-11-30 (FX11-A02): F3.2 — the ENGINE half landed; the UI
+    persistence half remains deferred.** The verb lanes landed FX3–FX5 —
+    volume FALSE→REAL and EQ FALSE→REAL at the FX7 re-score (FX3-A03,
+    FX4-A01/A02/A05, FX5-A02/A03; the re-score's rows 115/116) — and the
+    engine-side persistence seed keys landed FX10-A06 (`audio.eq-low`,
+    `audio.eq-mid`, `audio.eq-high`, `audio.eq-preamp`, `audio.balance`,
+    `audio.mute`, `video.screenshot-dir`, `video.screenshot-template` —
+    `schemas/settings.toml:1420-1509`). Evidence:
+    `audit/fix/waves/FX3/FX3-A03.md`, `audit/fix/waves/FX4/FX4-A01.md`,
+    `audit/fix/waves/FX4/FX4-A02.md`, `audit/fix/waves/FX4/FX4-A05.md`,
+    `audit/fix/waves/FX5/FX5-A02.md`, `audit/fix/waves/FX5/FX5-A03.md`,
+    `audit/fix/waves/FX10/FX10-A06.md`. The UI persistence half REMAINS
+    UNSCHEDULED: desktop-tauri does not compile in this sandbox (the standing
+    limitation — `audit/fix/REALITY-RESCORE.md` §6 item 5).
 - **F3.3 Playlists and hotkeys.** m3u/pls parsing exists (rows 077/078
   UNREACHABLE); wire to open + GUI playlist panel. Hotkeys: 143 of 150 are
   unbound (W11) — bind the top 20 (Space/P/S/N/M/ arrows/seek).
+  - **Stamp 2026-11-30 (FX11-A02): F3.3 — the playlist half landed FX10; the
+    GUI hotkeys half remains deferred.** The queue model (FX10-A01 —
+    QueueModel/QueueItem, the 17-test suite), the 13 served playlist verbs +
+    the queue field + the playlist-file open lane + the Ended-edge
+    auto-advance (FX10-A03), the 22-verb routing SERVED 25→47 (FX10-A08),
+    and the playlist file loader — `lumen open playlist.m3u` populates the
+    queue (FX10-A09). Evidence: `audit/fix/waves/FX10/FX10-A01.md`,
+    `audit/fix/waves/FX10/FX10-A03.md`, `audit/fix/waves/FX10/FX10-A08.md`,
+    `audit/fix/waves/FX10/FX10-A09.md`. The hotkeys half REMAINS UNSCHEDULED
+    (the same compile limitation; 143 of 150 unbound stands —
+    `audit/fix/REALITY-RESCORE.md` §6 item 5).
 - **F3.4 Restore the false-marked playback features.** frame-step
   (UNREACHABLE, W3), bookmarks (mock-only), snapshot (row 110), chapter-title
   — each is an engine feature with no UI/verb.
+  - **Stamp 2026-11-30 (FX11-A02): F3.4 — LANDED in FX10.** The chapters flow
+    (FX10-A02 — MediaFacts.chapters, the MP4/MKV harvests through one shared
+    wire conversion), the chapter/bookmark verbs (FX10-A04 —
+    media.get/set-chapter, media.get/add/remove-bookmark), frame-step, the
+    A/V track switches, and take-screenshot with the video.screenshot-saved
+    completion (FX10-A05 — playback.step-frame, tracks.set-video/audio-track,
+    video.take-screenshot). Evidence: `audit/fix/waves/FX10/FX10-A02.md`,
+    `audit/fix/waves/FX10/FX10-A04.md`, `audit/fix/waves/FX10/FX10-A05.md`
+    (the screenshot dir/template persistence keys ride FX10-A06, stamped
+    under F3.2).
 - **F3.5 HEVC decision.** sample-hevc exits 65 (no decoder, honestly
   refused). Either implement (large: new codec lane) or keep refusing and
   fix the matrix row's expectations (it currently implies more than the
   binary does — decide and document).
+  - **Stamp 2026-11-30 (FX11-A02): F3.5 — DECIDED in FX10: keep refusing.**
+    The decision record is `docs/formats/video-hevc.md`, rewritten as ONE
+    dated-truth record (the 2026-11-29 amendment superseding both
+    contradictory 2026-10 halves), with matrix rows 024/025 re-noted (dated
+    FX10 notes, zero status changes). Evidence: `audit/fix/waves/FX10/FX10-A07.md`;
+    the verdicts stand SHALLOW (024 — the parser + hw-seam subset, decode
+    refused) and ACCURATE-ABSENT (025) per `audit/fix/REALITY-RESCORE.md` §3.
 
 ---
 
@@ -282,10 +342,33 @@ Functional LOC estimate (from REMEDIATION-MAP §3, audit-derived):
 | 2026-11-26 interim — Phase-1 code-side exit, post-FX4/FX5/FX6 | **20.63% — REAL 52/252, floor 20%** (the re-score's home: `audit/fix/REALITY-RESCORE.md`, FX7-A03, Devil-Fix wave FX7) | measured with the same verdict buckets over the same 252-row denominator; 4 rows flip — mp4-seek SHALLOW→REAL (FX5-A01/A04/A06/A07), volume FALSE→REAL and EQ FALSE→REAL (FX3-A03 + FX4-A01/A02/A05 + FX5-A02/A03 + FX4-A08/FX5-A05), resampler ACCURATE-ABSENT→UNDERSTATED (FX3-A04 + FX4-A01, the conservative direction); the frame lane owns no matrix row (FX6-A06's guard) and W1-06's closure was not in the tree at re-score time, so nothing of the frame lane is counted as landed; row recorded 2026-11-26 by the docs pass FX7-A04 (same wave) |
 | Phase 1 exit (G1) | ~20–22% — **re-projected 2026-11-26** (FX7-A03's REALITY-RESCORE §7, carried to FX7-A04) from the original ~30–35% estimate; G1-closed projection ~21.0% (53/252 — row 169 becomes a REAL candidate) | the original band's own listed clauses never supported it: the "several SHALLOW playback rows" are F3.4/Phase-3 scope deferred by the G1 sequencing rule, and hardware-dependent rows count REAL-UNPROVEN until the Windows run (this interim is the code-side exit, pre-G1); the first two clauses matched by name and landed — mp4-seek flips TRUE→REAL (FX5), volume/EQ rows become REAL (FX3/FX4/FX5) |
 | Phase 2 exit | ~40–45% | 24 UNDERSTATED rows re-verified as REAL; FALSE rows resolved to truth |
+| 2026-11-27 — Phase-2 exit (FX9-A08, PRIME re-run) | **28.17% — REAL 71/252, floor 28%** (the re-score's home: `audit/fix/REALITY-RESCORE.md`, FX9-A08, Devil-Fix wave FX9; the FX9 edition's full record is preserved in `audit/fix/waves/FX9/FX9-A08.md` since FX11-A04 replaced the doc with the Phase-3-exit edition — both paths citable) | measured with the same verdict buckets over the same 252-row denominator; 45 rows flip in FX9 — the F3.1 subtitle lane's 7 UNREACHABLE→REAL (057/058/059/064/068/072/074), the F2.1 sweep's UNDERSTATED/FALSE resolutions, row 233's pre-committed demotion; FALSE = 0 for the first time; BELOW the plan's ~40–45% band by 30–42 rows (band = 101–113 rows) — the honest number, never the band; row recorded 2026-11-30 by the trajectory pass FX11-A02 (the measured row was missed at the FX9 exit; the number re-derived from the preserved FX9 edition's bucket table {71, 110, 40, 1, 20, 0, 10}) |
 | Phase 3 exit | ~55–60% | 18 UNREACHABLE rows gain shipped consumers (12+ subtitle/playlist rows flip to REAL) |
+| 2026-11-30 — Phase-3 exit (FX11-A04 — row FX11-A01's PHASE 2) | **35.71% — REAL 90/252, floor 35%** (the re-score's home: `audit/fix/REALITY-RESCORE.md`, FX11-A04, Devil-Fix wave FX11; INTERLOCK: the plan row and the re-score doc carry the SAME number — 90/252 = 35.71%, floor 35% — read from the freshly landed doc at run time; the re-score landed via FX11-A04, not the TSV's FX11-A01 — the attribution divergence recorded in FX11-A02's report, the FX10 honest-degradation convention, never a silent number) | measured with the same verdict buckets over the same 252-row denominator; +19 rows flip to REAL in one wave — the FX10 playlist/queue lane (6: 077/078/079/136/137/138), the served verb families (5: 105/106/108/109/110), the cured dialog/menu causes (7: 210/221/222/223/224/225/233), the picker re-statement (1: 211) — tying FX9's +19 as the equal-largest single-wave movement; UNDERSTATED = 0 and FALSE = 0, the first zero-lie-modes state in both layers; BELOW the plan's ~55–60% band by 49–62 rows (139–152 needed, 90 measured) — the divergence is the estimate's own clauses, not the measurement's failure; see the re-banding note below |
 
 These are estimates with the same honesty rule as the audit: floor, never
 round up, and re-measured — not promised — at each gate.
+
+**Re-banding note (2026-11-30, FX11-A02 — executing the FX9 §7 standing
+instruction, carried by the FX11-A04 edition's §7 item 4):** the Phase-3-exit
+measurement is **35.71%** (90/252, floor 35%) against this plan's original
+~55–60% band. The honest divergence, per the re-score's own §7 gap
+decomposition (`audit/fix/REALITY-RESCORE.md` §7 — the same facts the FX9 §7
+ceiling analysis carried): (a) the band's upper edge (60% = 152 rows) exceeds
+the arithmetic ceiling — **142/252 = 56.35%**, flipping ALL 52 non-absent
+non-REAL rows (28 SHALLOW + 14 UNREACHABLE + 10 REAL-UNPROVEN) — by 10 rows,
+unreachable without implementing features the matrix truthfully records as
+absent; (b) the estimate's own listed clauses never supported it: hardware
+rows count REAL-UNPROVEN per R7 (the 10 rows never count REAL until the
+Windows run closes G1), and the UI-persistence half of F3.2 + the GUI hotkeys
+half of F3.3 stayed deferred by the sandbox's standing desktop-tauri compile
+limitation (the 14-row hotkey family is the single largest SHALLOW block);
+(c) the honest Phase-4 re-projection, floor-ruled: **~36–40% on current
+scope + G1** — G1 closing converts at most the 10 REAL-UNPROVEN rows
+(100/252 = 39.68%); §6's roadmap carries no % band, so this re-projection
+is the floor-ruled number any future trajectory refresh starts from. The
+estimate rows above stay verbatim as the plan's own history — each now
+paired with its measurement; no estimate cell was edited.
 
 ---
 
