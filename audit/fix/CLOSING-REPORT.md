@@ -436,3 +436,56 @@ prefix-pattern scan = 0 hits over this file; the section-header count = 7,
 was 6; the prior "Report integrity:" footer still present verbatim; the
 frozen REALITY-RESCORE.md §6 items 8/9 at :305-308 still in place) were run
 at run time and are recorded in `audit/fix/waves/FX12/FX12-A03.md`.
+
+**Postscript (2026-12-01, wave FX13 — the final verification stamp).** The
+final central verification was re-run green post-sandbox-restore at HEAD
+072169e8 by FX13-A02 (RECORD, runs LAST in wave FX13) and recorded at
+`audit/runs/fx13/final-verification.txt` — the receipt carries the four
+gates' real outputs: (1) `bash scripts/quality/status_truth_check.sh` →
+"status-truth: OK — committed status truth matches the source-derived truth",
+exit 0; (2) `cargo xtask schema-gen --check` → "no drift — outputs match
+…/schemas/settings.toml (129 entries)" + "129 entries across 11 screen(s) of
+14 known areas", exit 0; (3) the tomllib structural oracle over
+`docs/feature-matrix.toml` → 252 rows parse, R1-R6 green, ids unique, the
+priority prefixes P0-P3, the frozen five-value status vocabulary {blocked,
+implemented, not_started, partial, unsupported}, meta.schema_version = 1,
+phase_target range 2..8, exit 0; (4) `cargo test -p playback-engine --test
+events_contract` → 22 tests, "11 passed; 0 failed; 11 ignored", exit 0 — the
+§7 :398-400 shape exactly, now running on the tree with FX13-A01's landed
+comment-only header cure (rg-verified in the receipt's scope line: "fifteen
+emitted" at events_contract.rs:42, "twelve emitted" gone). The sandbox was
+reclaimed between sessions and restored from origin at 072169e8 with the
+toolchain (cargo 1.100.0 + rustc 1.100.0 + rust-std) reinstalled from the
+official rust-lang.org dist — operator-supplied context, recorded as such in
+the receipt; the orchestrator's central verification also independently
+re-ran the gates this session with identical results.
+
+FX13-A01's cure closes this §7 addendum's disclosed residual at :401-403:
+the "twelve emitted rows" header drift at `events_contract.rs:41-43` is
+cured — the :36-43 "Rows proven here:" list now names the real FIFTEEN
+Emitted rows in map-table order (the card-7.C1 rows at their positions) and
+the count word reads "fifteen"; a comment-only diff in one file, the gate
+re-run green 22/11/0/11 with the bijection test proving the 15/11/26 oracles
+untouched (`audit/fix/waves/FX13/FX13-A01.md`, verdict DONE). The adjacent
+:10-16 "the 23 catalog rows" / "all 23 sample payloads" drift remains the
+disclosed standing residual per that report.
+
+Token hygiene — the §6 duty :349-355 in action: the previously-exposed
+GitHub token was probed 2026-11-30 and found REVOKED (authenticated REST API
+and git receive-pack probes both returned 401; anonymous public read still
+works — operator-supplied state, recorded as such in the receipt). FX13
+therefore lands LOCALLY; the push is pending a new scoped operator token. No
+token text is reproduced here (§6's own rule; the forbidden token-prefix
+pattern was scanned = 0 hits over this file and over the receipt).
+
+The FX13 registry line: `audit/fix/wave-FX13.tsv` — FX13-P (planning/TSV),
+FX13-A01 (the header cure), FX13-A02 (this record) — with the reports at
+`audit/fix/waves/FX13/FX13-A01.md` + `FX13-A02.md` (the registry convention
+the FX12 wave's own landing commit 072169e8 established).
+
+Zero new claims — every line above cites the receipt, a wave report, or an
+in-tree file, rg re-derivable per the RULES.md honesty contract. NO REAL%
+movement: the headline stays REAL 90/252 = 35.71% (floor 35%,
+`audit/fix/REALITY-RESCORE.md:8`); `audit/fix/REALITY-RESCORE.md` and
+`audit/fix/FIX-PLAN.md` are untouched by FX13-A02 (it changes exactly two
+files: the receipt + this postscript).
