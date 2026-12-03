@@ -134,7 +134,7 @@ jobs:
       - name: Install the launch environment (xvfb + fonts — launch-verdict only)
         run: |
           sudo apt-get install -y --no-install-recommends xvfb fonts-liberation fontconfig
-      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -325,7 +325,7 @@ jobs:
             echo "::error::toolchain mismatch - bump the dtolnay/rust-toolchain ref in .github/workflows/tauri-launch.yml to match rust-toolchain.toml, and check for a RUSTUP_TOOLCHAIN override on the runner"
             exit 1
           fi
-      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -470,7 +470,7 @@ jobs:
             echo "::error::toolchain mismatch - bump the dtolnay/rust-toolchain ref in .github/workflows/tauri-launch.yml to match rust-toolchain.toml, and check for a RUSTUP_TOOLCHAIN override on the runner"
             exit 1
           fi
-      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
