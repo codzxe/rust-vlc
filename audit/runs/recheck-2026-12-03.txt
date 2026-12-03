@@ -1,0 +1,41 @@
+# Post-close full recheck — 2026-12-03 (orchestrator's verification record)
+# Trigger: operator directive "so all things got fixed properly recheck again as per plan"
+# Scope: every standing gate + every wave gate + full workspace build/test at final HEAD.
+
+## Git state
+- HEAD 3e1eddca (fix(FX13): wave registry and rules) == origin/audit/devil-20261124 — local == remote, tree clean, 6831 commits on branch history.
+- FX1..FX13 all committed and pushed. 13 waves, 131 agent reports in-tree (14/11/11/11/10/10/4/12/14/23/4/4/3).
+- No token literals in any tracked file (git grep: only 2 prose pattern-citations — RULES.md's own rule line and wave-FX11.tsv's assignment text; zero actual token text).
+
+## Wave gates (verify_fix_wave.py re-run, all 13)
+FX1..FX13: GATE PASS x13 (exit 0). Every report parses, every claimed file exists,
+no unclaimed repo changes, no new TODO/FIXME/XXX markers in diff (tree clean).
+
+## Standing guards (CLOSING-REPORT §5 hand-off)
+1. status_truth_check.sh -> "status-truth: OK — committed status truth matches the source-derived truth" (exit 0).
+2. cargo xtask schema-gen --check -> "no drift — outputs match schemas/settings.toml (129 entries)" (exit 0).
+3. tomllib structural oracle -> 252 rows, unique ids, zero vocabulary violations (frozen {blocked, implemented, not_started, partial, unsupported}).
+4. cargo build --workspace --locked -> Finished in 1m07s (exit 0). desktop-tauri excluded per ADR-004 (own lockfile, dedicated CI lanes — the standing sandbox limitation, consistent).
+
+## Full workspace test (39 packages, 4 chunks, --locked --no-fail-fast)
+- chunk1 (audio-engine..first-vertical, 10 pkgs): 139 "test result: ok", 0 FAILED.
+- chunk2 (input..packet-queue, 10 pkgs): 72 ok, 0 FAILED.
+- chunk3 (platform-* .. settings-schema, 10 pkgs): 79 ok, 0 FAILED (playback-engine full set incl. events_contract 11 passed/0 failed/11 ignored + fx10 starvation suites; playlists; plugin-host-wasm; settings-schema fx10_a06).
+- chunk4 (streaming..desktop, 9 pkgs): 73 ok, 0 FAILED.
+- TOTAL: 363 "test result: ok" suites, ZERO failures — exactly the 363 recorded by the 2026-11-29 central verification (CLOSING-REPORT §2). No regression since close.
+
+## Doc interlocks
+- REAL% byte-equal: "90 / 252 = 35.71%" present in REALITY-RESCORE.md (headline) and CLOSING-REPORT.md (§3 + §7 postscript).
+- Trajectory FIX-PLAN §7: 19.44% (audit) -> 20.63% (FX7) -> 28.17% (FX9) -> 35.71% (FX11-A04) — all four rows measured, stamped, interlocked with the re-score series.
+- CLOSING-REPORT.md: 7 sections (6 + the §7 post-close addendum), FX12 addendum + FX13 postscript (2026-12-01) present, append-only.
+- CONTRADICTIONS.md: 46 entries (S0:15, S2:26, S3:5) — the register intact.
+- fabrications ledger (audit/verify/fabrications.md): the audit-era register; 1 misattribution was caught and re-run during the audit (the gate working); the fix program: 0 fabrications across 13 waves.
+
+## Honest deferred list (unchanged, per REALITY-RESCORE §6)
+Windows-hardware [VERIFY] items (audible AAC, first green audio-cpal-check CI run, release smoke with seek, user-watched GUI run), GUI hotkey/persistence halves (desktop-tauri compile limitation), CUE Phase-4 refusal, HEVC keep-refusing decision, Phase-4 roadmap. These are the plan's own honestly-recorded remainders, not regressions.
+
+## Verdict
+ALL SANDBOX-EXECUTABLE SCOPE GREEN. Every gate, every wave, the full build,
+363/363 test suites, all interlocks — verified at HEAD 3e1eddca on 2026-12-03.
+The program stands closed and green. The deferred list above is the honest
+boundary of what this sandbox could execute.
