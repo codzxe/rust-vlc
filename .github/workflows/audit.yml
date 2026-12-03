@@ -93,7 +93,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-static
@@ -140,7 +140,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-quality
@@ -170,7 +170,7 @@ jobs:
       - name: Run dynamic tier (features, fuzz, concurrency, perf)
         run: bash scripts/quality/99_run_all.sh dynamic
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-dynamic
@@ -210,7 +210,7 @@ jobs:
       - name: Mutate shard ${{ matrix.shard }}/8
         run: bash scripts/quality/12_mutants.sh full --shard ${{ matrix.shard }}/8
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-mutation-${{ matrix.shard }}
@@ -245,7 +245,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: audit-mutation-score
           path: docs/audit/reports/mutants-score.txt
@@ -282,7 +282,7 @@ jobs:
       - name: Kani catalogue (harnesses to write; no proofs yet)
         run: bash scripts/quality/20_formal.sh || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-formal
@@ -315,7 +315,7 @@ jobs:
             sed -n '/worst peak/p' docs/audit/reports/alloc/alloc-budget.txt 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-security
@@ -353,7 +353,7 @@ jobs:
           echo "shard ${{ matrix.shard }}: ${#MINE[@]} targets"
           bash scripts/quality/25_fuzz_campaign.sh 180 "${MINE[@]}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-fuzz-${{ matrix.shard }}
@@ -393,7 +393,7 @@ jobs:
             cat docs/audit/reports/speed/parity.txt 2>/dev/null || echo "no result"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-speed
@@ -424,7 +424,7 @@ jobs:
         # Fail-closed (fix F0.5e): the `|| true` swallow removed — a UBSan
         # report must be able to fail this lane.
         run: bash scripts/quality/18_ub_checks.sh ubsan codecs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-sanitizers
@@ -452,7 +452,7 @@ jobs:
       - name: Regenerate BASELINE + auto counts
         run: bash scripts/quality/99_run_all.sh report
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: audit-report
           path: |
