@@ -49,7 +49,7 @@ playlists = { path = "../playlists" }
 # Sync by design (doc 01 §4.2). Known deviation, Lead-ADR ask: the
 # rustls crypto provider is ring 0.17.14 (C + asm compiled by cc) —
 # there is no production pure-Rust TLS provider; see record R1/R10.
-ureq = { version = "=3.5.0", default-features = false, features = ["rustls", "rustls-webpki-roots"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "rustls-webpki-roots"] }
 
 [dev-dependencies]
 # testkit is dev-only by contract (MP §3.7): the lint-legal `Must`
