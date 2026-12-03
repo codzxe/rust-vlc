@@ -94,8 +94,28 @@ export interface PlayerActions {
   setVolume(value: number): void;
   /** Dispatch `audio.set-mute`; state updates only on completion. */
   setMute(muted: boolean): void;
+  /**
+   * Dispatch `audio.set-eq` (FX4-A08) — the engine's 3-band Eq3Band +
+   * preamp, in dB. The panel's faders stay the editing surface; the
+   * engine's typed refusal (e.g. a band beyond ±40 dB) surfaces through
+   * `lastError`, never silently.
+   */
+  setEq(bands: EqSetArgs): void;
   /** Dispatch `tracks.set-{video,audio,subtitle}-track`. */
   selectTrack(kind: "video" | "audio" | "subtitle", selector: TrackSelector): void;
+  /**
+   * Dispatch `subtitle.add-file` (FX9-A06, plan F3.1) — attach an external
+   * sidecar file to the LIVE session. The wire payload is the catalog's
+   * §2.8 shape: the file path, `encoding: null` (auto-detect — the picker
+   * exposes no override), and `select: true` (the sidecar becomes the
+   * active subtitle lane; the catalog's own default, stated explicitly at
+   * the seam). The verb is class A: the answer is an ACCEPT receipt — the
+   * sidecar's arrival truth is the tracks read-back (FX9-A01's snapshot
+   * enrichment / `tracks.list`), which the lane re-queries after the clean
+   * answer. Typed refusals (no session open, an unsupported sidecar
+   * format) surface through `lastError`, never silently.
+   */
+  addSubtitleFile(path: string): void;
   /** Re-query `tracks.list` (also triggered by menu open / applied-selector). */
   refreshTracks(): void;
   dismissError(): void;
@@ -146,6 +166,55 @@ export function usePlayerControlsOrNull(): PlayerControls | null {
 
 /** Position-near-target tolerance for clearing a pending seek [PROPOSAL]. */
 const SEEK_CONFIRM_TOLERANCE_SECONDS = 0.75;
+
+/**
+ * FX4-A08 (wave FX4, plan F1.1) — the `audio.set-eq` wire seam;
+ * FX5-A05 (wave FX5, plan F1.1c) — reconciled to the landed catalog verb.
+ *
+ * The verb id is the wave contract's (the UI's pre-wave staging markers
+ * named it; FX5-A02 added it to the command catalog this wave —
+ * `AudioSetEq { low_db, mid_db, high_db, preamp_db }` in
+ * crates/commands/src/catalog/command.rs, whose doc states the field
+ * mapping is "one-to-one with the { lowDb, midDb, highDb, preampDb }
+ * the UI dispatches" — plus the `audio.set-balance`/`get-balance`/
+ * `get-eq` siblings; FX5-A03 routed it through the live
+ * `audio_controls()` seam in apps/cli/src/host.rs + dispatch.rs,
+ * answering the chain's own `AudioEq` read-back). The payload therefore
+ * stays the engine setter's shape — `AudioControls::set_eq(low_db,
+ * mid_db, high_db, preamp)` (crates/audio-engine/src/controls.rs) — in
+ * the wire's camelCase field convention (`delayMs`/`volume`/`muted` …):
+ * `{ lowDb, midDb, highDb, preampDb }`. The remaining gap is ONLY the
+ * central `cargo xtask codegen` refresh: the generated union
+ * (ui/src/generated/commands.ts — "never hand-edit") does not carry the
+ * command yet, so THIS interface is the one typed construction site —
+ * the deliberate forward declaration (the k07 lane-key pattern applied
+ * to a command payload: one seam, the Lead's regeneration folds it
+ * away). A host that does not serve the verb answers the typed refusal
+ * (`unsupported-for-host`) — which the provider SURFACES via
+ * `lastError`, never swallows; the completed `audio-eq` answer owns no
+ * state field here (applyCompleted's applied-bool guard keeps it off
+ * `muted`; the faders stay the editing surface).
+ */
+export interface EqSetArgs {
+  /** Low-shelf gain in dB (engine corner: 250 Hz). */
+  readonly lowDb: number;
+  /** Mid-peak gain in dB (engine center: 1 kHz). */
+  readonly midDb: number;
+  /** High-shelf gain in dB (engine corner: 4 kHz). */
+  readonly highDb: number;
+  /** Preamp in dB (engine identity: 0). */
+  readonly preampDb: number;
+}
+
+/**
+ * The request the seam issues — shape-identical to the catalog's
+ * command-request members (`cmd` + `args` + the provider's requestId).
+ */
+export interface EqSetRequest {
+  readonly cmd: "audio.set-eq";
+  readonly args: EqSetArgs;
+  readonly requestId: number;
+}
 
 /**
  * w26.k06 (J06-2, P1): the commands whose dispatch marks the transport
@@ -231,14 +300,19 @@ export function PlayerControlsProvider({
 
   /** Apply a command-layer result (completed branch) to engine state. */
   const applyCompleted = useCallback(
-    (result: CommandResult): void => {
+    (cmd: CommandRequest["cmd"], result: CommandResult): void => {
       switch (result.kind) {
         case "audio-volume":
           patch({ volume: result.volume, engineReported: true });
           break;
         case "applied-bool":
-          // Only `audio.set-mute` is dispatched from this provider.
-          patch({ muted: result.value, engineReported: true });
+          // FX4-A08: only `audio.set-mute` maps an applied-bool onto state —
+          // `audio.set-eq` (if the host answers one) owns NO state field here,
+          // and a future verb answering applied-bool must not smear its
+          // value onto `muted` the way a naive kind-match would.
+          if (cmd === "audio.set-mute") {
+            patch({ muted: result.value, engineReported: true });
+          }
           break;
         case "track-list":
           patch({ tracks: result.tracks, engineReported: true });
@@ -297,9 +371,13 @@ export function PlayerControlsProvider({
     [patch],
   );
 
-  /** Dispatch one command; errors are surfaced, never swallowed (§5.4). */
+  /** Dispatch one command; errors are surfaced, never swallowed (§5.4).
+   * Resolves true on a clean answer (completed / accepted), false on a
+   * typed refusal or a transport failure — FX9-A06's add-file lane gates
+   * its tracks read-back on the clean answer (a refusal's own typed error
+   * stays the surfaced one). */
   const dispatch = useCallback(
-    async (request: CommandRequest): Promise<void> => {
+    async (request: CommandRequest): Promise<boolean> => {
       try {
         const response = await wire.send(request);
         if ("error" in response.result) {
@@ -320,10 +398,10 @@ export function PlayerControlsProvider({
           if (isToggleCommand(request.cmd)) {
             patch({ pendingToggle: false });
           }
-          return;
+          return false;
         }
         if ("completed" in response.result) {
-          applyCompleted(response.result.completed);
+          applyCompleted(request.cmd, response.result.completed);
         }
         // A successfully opened session resets the stale error surface
         // (the previous media's failure no longer applies). session.open
@@ -333,6 +411,7 @@ export function PlayerControlsProvider({
         }
         // "accepted" — the request_id stays outstanding; pending resolves on
         // the matching engine event (doc 08 §5.1).
+        return true;
       } catch {
         // Transport failure (host unreachable) — typed honest error.
         patch({
@@ -348,6 +427,7 @@ export function PlayerControlsProvider({
         if (isToggleCommand(request.cmd)) {
           patch({ pendingToggle: false });
         }
+        return false;
       }
     },
     [applyCompleted, patch, wire],
@@ -392,6 +472,21 @@ export function PlayerControlsProvider({
       setMute: (muted: boolean) => {
         void dispatch({ args: { muted }, cmd: "audio.set-mute", requestId: requestId() });
       },
+      setEq: (bands: EqSetArgs) => {
+        // Same lane as setVolume/setMute — the single transport.send
+        // dispatch every working player control rides, with the same
+        // monotonic requestId discipline. The cast is the documented
+        // forward declaration at the EqSetRequest seam above: the
+        // request is shape-identical to the catalog's AudioSetEq command
+        // (FX5-A02, landed) and is carried there typed until the central
+        // codegen refresh puts it in the generated union.
+        const request: EqSetRequest = {
+          cmd: "audio.set-eq",
+          args: bands,
+          requestId: requestId(),
+        };
+        void dispatch(request as unknown as CommandRequest);
+      },
       selectTrack: (kind, selector) => {
         const cmd =
           kind === "video"
@@ -400,6 +495,22 @@ export function PlayerControlsProvider({
               ? "tracks.set-audio-track"
               : "tracks.set-subtitle-track";
         void dispatch({ args: { selector }, cmd, requestId: requestId() } as CommandRequest);
+      },
+      addSubtitleFile: (path) => {
+        void dispatch({
+          args: { encoding: null, path, select: true },
+          cmd: "subtitle.add-file",
+          requestId: requestId(),
+        }).then((clean) => {
+          // The accept receipt carries no payload (class A) — the sidecar's
+          // arrival truth is the tracks read-back (A01's enriched snapshot
+          // rows through `tracks.list`), so the lane re-queries on the clean
+          // answer only. A refusal returned false above and keeps its typed
+          // error as the surfaced one.
+          if (clean) {
+            void dispatch({ cmd: "tracks.list", requestId: requestId() });
+          }
+        });
       },
       refreshTracks: () => {
         void dispatch({ cmd: "tracks.list", requestId: requestId() });

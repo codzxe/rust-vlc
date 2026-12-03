@@ -1400,6 +1400,123 @@ feature_gate = ""
 since = "0.1.0"
 advanced = true
 
+# --- engine, FX10-A06 persistence seeds (F3.2 engine-side hooks — the UI
+#     persistence lane is FX11): the persisted values behind the audio
+#     EQ/balance/mute verbs (audio.set-eq / set-balance / set-mute — the
+#     catalog's AudioSetEq / AudioSetBalance / AudioSetMute) and the
+#     screenshot fallback video.take-screenshot names ("video.screenshot-dir
+#     + the filename template (config)", catalog VideoTakeScreenshot). Keys
+#     live on the engine screen (ui = false — the log-level precedent
+#     above) until the settings-framework rows land; ranges mirror the
+#     engine's own bounds: band gains ±40 dB (audio-engine Eq3Band's
+#     EQ_GAIN_DB_MAX hard stop; the preamp shares the family stop — the
+#     engine stores it as a linear Volume whose only own bound is the
+#     from_db overflow check), balance -1.0..1.0 (the wire position,
+#     AudioSetBalance's typed range). Flag bodies stay area-prefixed so
+#     D3 holds (`mute`/`screenshot` are reserved words; `audio-mute` and
+#     `video-screenshot-dir` are not).
+
+[[setting]]
+key = "audio.eq-low"
+type = "float"
+range = { min = -40.0, max = 40.0 }
+default = 0.0              # flat band — the 250 Hz shelf's zero-dB identity
+description = "settings.audio.eq-low"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 70, ui = false }
+cli = { flag = "--audio-eq-low", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "audio.eq-mid"
+type = "float"
+range = { min = -40.0, max = 40.0 }
+default = 0.0              # flat band — the 1 kHz peak's zero-dB identity
+description = "settings.audio.eq-mid"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 80, ui = false }
+cli = { flag = "--audio-eq-mid", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "audio.eq-high"
+type = "float"
+range = { min = -40.0, max = 40.0 }
+default = 0.0              # flat band — the 4 kHz shelf's zero-dB identity
+description = "settings.audio.eq-high"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 90, ui = false }
+cli = { flag = "--audio-eq-high", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "audio.eq-preamp"
+type = "float"
+range = { min = -40.0, max = 40.0 }
+default = 0.0              # unity trim — Volume::UNITY at 0 dB
+description = "settings.audio.eq-preamp"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 100, ui = false }
+cli = { flag = "--audio-eq-preamp", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "audio.balance"
+type = "float"
+range = { min = -1.0, max = 1.0 }
+default = 0.0              # center — the pan knob's 0.0 (the stage absent ≠ 0.0)
+description = "settings.audio.balance"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 110, ui = false }
+cli = { flag = "--audio-balance", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "audio.mute"
+type = "bool"
+default = false            # the Mute stage absent (false)
+description = "settings.audio.mute"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 120, ui = false }
+cli = { flag = "--audio-mute", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "video.screenshot-dir"
+type = "path"
+default = ""               # unconfigured (the w26 empty-path precedent)
+description = "settings.video.screenshot-dir"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 130, ui = false }
+cli = { flag = "--video-screenshot-dir", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
+[[setting]]
+key = "video.screenshot-template"
+type = "string"
+default = "lumen-%ts%.png" # the take-screenshot filename template (%ts% = timestamp)
+description = "settings.video.screenshot-template"
+restart_required = false
+placement = { screen = "engine", section = "internal", order = 140, ui = false }
+cli = { flag = "--video-screenshot-template", short = "" }
+feature_gate = ""
+since = "0.1.0"
+advanced = true
+
 # --- extensions (crash-isolation policy, doc 06 §5.6 [PROPOSAL: backoff
 # sequence]; card 7.F4 / issue #46) -----------------------------------------
 # The host consumes these through the embedded schema

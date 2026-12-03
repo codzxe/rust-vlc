@@ -1,0 +1,67 @@
+# receipt: audit/runs/fx13/final-verification.txt — the wave-FX13 FINAL VERIFICATION STAMP (agent FX13-A02, RECORD, runs LAST in wave FX13; assignment: audit/fix/wave-FX13.tsv row FX13-A02; format per the audit/runs receipt convention, the fx12 receipts being the in-tree exemplars)
+# scope: the four central gates re-run and recorded with REAL output, run serially one at a time (no concurrent builds), in the restored sandbox at HEAD 072169e8 (operator-supplied session context below) with FX13-A01's landed comment-only header cure in the working tree. Honest tree state at run time: rg-verified in-tree — `rg -n 'twelve emitted|fifteen emitted' crates/` returned exactly ONE hit, crates/playback-engine/tests/events_contract.rs:42 "the map's fifteen emitted rows" ("twelve emitted" is GONE — FX13-A01's cure is present in the tree); git state (HEAD 072169e8, branch audit/devil-20261124, clean tree + the FX13-A01 diff + FX13-A02's new files only) is operator-supplied context, recorded below — this agent ran NO git subcommand per RULES.md.
+# environment: PATH prefix /home/z/my-project/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin (cargo 1.100.0 (3acc79c0c 2026-11-05) + rustc 1.100.0 (0ef1bc386 2026-11-09) + rust-std; CARGO_HOME=/tmp/cargo-home populated); CARGO_INCREMENTAL=0; CARGO_PROFILE_DEV_DEBUG=0; CARGO_PROFILE_TEST_DEBUG=0 (the 2-core/3GB throttle); python3 stdlib (tomllib) for the structural oracle.
+# receipt date: 2026-12-01 (date -u at run time: 2026-12-01T12:59:19Z).
+
+# cmd: bash scripts/quality/status_truth_check.sh
+# started: 2026-12-01T12:59:19Z
+status-truth: OK — committed status truth matches the source-derived truth
+# exit: 0
+# finished: 2026-12-01T12:59:19Z
+
+# cmd: cargo xtask schema-gen --check
+# started: 2026-12-01T12:59:46Z
+    Finished `dev` profile [unoptimized] target(s) in 0.03s
+     Running `target/debug/xtask schema-gen --check`
+schema-gen: no drift — outputs match /home/z/my-project/audit-workspace/schemas/settings.toml (129 entries)
+schema-gen: 129 entries across 11 screen(s) of 14 known areas; validated against /home/z/my-project/audit-workspace/product.toml
+# exit: 0
+# finished: 2026-12-01T12:59:46Z
+
+# cmd: python3 /tmp/fx13_a02_structural.py (the tomllib structural oracle — the FX8-A03/FX9-A07/FX11-A01/FX12-A02 convention re-implemented as /tmp scratch per RULES.md, stdlib tomllib only, over docs/feature-matrix.toml: R9 parse + meta; R1 id regex/uniqueness; R2 priority vocabulary + phase_target positive-int; R3 platform columns {windows, linux, macos, web} + frozen status vocabulary; R4 blocked ⇒ blocked_reason non-empty; R5 implemented/partial ⇒ evidence non-empty; R6 required fields; row count 252)
+# started: 2026-12-01T12:59:55Z
+OK - 252 rows parse; R1/R2/R3/R4/R5/R6 green; meta.schema_version = 1; priority vocabulary observed: ['P0', 'P1', 'P2', 'P3']; status vocabulary observed: ['blocked', 'implemented', 'not_started', 'partial', 'unsupported']; phase_target range observed: 2..8
+# exit: 0
+# finished: 2026-12-01T12:59:55Z
+# honest scratch note (the FX12-A02 disclosed-scratch convention): the scratch was corrected twice, matrix-side NEVER — (1) the first R3 shape assumed row-level platform columns, but the matrix carries the status INLINE TABLE (`status = { windows = ..., linux = ..., macos = ..., web = ... }`, e.g. docs/feature-matrix.toml:137) — the scratch was re-read to match the file; (2) the first priority bound {P0,P1,P2} tripped on 30+ in-tree P3 rows (container-realmedia, codec-video-prores-dnxhd, …) — P3 is the frozen FOURTH priority prefix, observed green after widening the scratch set to {P0,P1,P2,P3}. docs/feature-matrix.toml itself needed NO change and parses green.
+
+# cmd: cargo test -p playback-engine --test events_contract
+# started: 2026-12-01T12:59:46Z
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/events_contract.rs (target/debug/build/playback-engine/ee5890fe9870a808/out/events_contract-ee5890fe9870a808)
+
+running 22 tests
+test end_of_track_precedes_end_of_media_with_the_track_payload ... ok
+test every_engine_kind_lands_on_an_emitted_row_or_stays_private ... ok
+test fatal_open_failure_emits_error_then_state_changed_error ... ok
+test an_unseekable_source_answers_the_typed_seek_failed ... ok
+test gap_audio_device_changed ... ignored, gap: audio.device-changed not wired — handoff H-4 (2.C3/7.C1 device observation)
+test gap_audio_device_lost ... ignored, gap: audio.device-lost not wired — handoff H-3 (2.C3/7.C1 device observation; the null device cannot be lost)
+test gap_config_setting_changed ... ignored, gap: config.setting-changed not wired — handoff H-7 (settings writes are host/config-layer work; doc 07, Phase 4)
+test gap_playback_rate_changed ... ignored, gap: playback.rate-changed not wired — handoff H-2 (3.B1 rate support; no set-rate engine input exists)
+test gap_playlist_changed ... ignored, gap: playlist.changed not wired — handoff H-6 (no playlist model in the engine; Phase 4, 4.D1)
+test gap_plugins_crashed ... ignored, gap: plugins.crashed not wired — handoff H-10 (sandboxed WASM host, plugin-host-wasm, Phase 7)
+test gap_plugins_failed ... ignored, gap: plugins.failed not wired — handoff H-9 (plugin registry, doc 06)
+test gap_plugins_loaded ... ignored, gap: plugins.loaded not wired — handoff H-8 (plugin registry, doc 06)
+test gap_session_opening_progress ... ignored, gap: session.opening-progress not wired — handoff H-1 (streaming opens are Phase 6; local opens are synchronous)
+test gap_system_log ... ignored, gap: system.log not wired — handoff H-11 (no logging bridge; the doc 05 §3.4 burst-bound drop refinement activates here)
+test gap_video_screenshot_saved ... ignored, gap: video.screenshot-saved not wired engine-side — handoff H-5's host half landed (FX10-A05: video.take-screenshot serves, the PNG lands, the completion rides the HOST wire via record_wire_event); no engine-side trigger exists, so this engine-crate positive contract stays ignored
+test non_fatal_damage_coalesces_into_one_counted_error ... ok
+test happy_path_session_emits_the_exact_wire_sequence_and_payloads ... ok
+test seek_completed_carries_the_gen_and_payload_then_the_immediate_tick ... ok
+test the_completeness_map_and_bridge_are_catalog_bijections ... ok
+test stop_ends_the_stream_and_a_planted_tick_after_stop_is_caught ... ok
+test the_wired_later_rows_stay_silent_today ... ok
+test track_selection_completes_with_the_changed_terminal ... ok
+
+test result: ok. 11 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# exit: 0
+# finished: 2026-12-01T12:59:46Z
+# note: the observed shape is EXACTLY the FX12 central gate's in-tree record (audit/fix/CLOSING-REPORT.md §7 :398-400 — 22 tests total, 11 passed, 0 failed, 11 ignored); the run carries FX13-A01's landed comment-only header cure (verified above, rg "fifteen emitted" at events_contract.rs:42); the bijection test (the_completeness_map_and_bridge_are_catalog_bijections) passed — the 15/11/26 count oracles at events_contract.rs:840-842 and src/events.rs:638/:1974-1976 are untouched and green.
+
+# session context (operator-supplied where noted — not rg-derivable in-tree; recorded honestly per the RULES.md honesty contract):
+- The sandbox was reclaimed between sessions; the repo + worktree were restored from origin at HEAD 072169e8 (branch audit/devil-20261124, clean tree at restore, plus FX13-A01's uncommitted comment-only cure + FX13-A02's new files at run time). Operator-supplied fact; this agent ran no git subcommand (RULES.md) — the in-tree rg-derivable half is recorded in the scope line above.
+- The toolchain (cargo 1.100.0 + rustc 1.100.0 + rust-std) was reinstalled from the official rust-lang.org dist post-restore; CARGO_HOME=/tmp/cargo-home is the populated registry (the workspace ~/.cargo is absent; the .cargo-fresh registry is the operator-noted damaged one). Operator-supplied; the toolchain's green execution is recorded above (gates 2 and 4).
+- All gates were re-run green post-restore — this receipt is that record; the orchestrator's central verification ALSO independently re-ran the gates this session with identical results (operator-supplied).
+- Operator-state fact (the CLOSING-REPORT §6 token-hygiene duty :349-355 in action): the previously-exposed GitHub token was probed 2026-11-30 and found REVOKED — authenticated REST API and git receive-pack probes both returned 401; anonymous public read still works. Consequence: FX13's commits land LOCALLY and the push is pending a new scoped operator token. NO token text appears anywhere in this receipt — the revocation FACT only; the forbidden token-prefix pattern was rg-checked = 0 hits over this file.
+- The FX13 registry line: audit/fix/wave-FX13.tsv — wave FX13 = FX13-P (planning/TSV), FX13-A01 (the header cure, audit/fix/waves/FX13/FX13-A01.md, verdict DONE), FX13-A02 (this record, audit/fix/waves/FX13/FX13-A02.md).

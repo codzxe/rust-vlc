@@ -212,9 +212,9 @@ priority = "P2"
 phase_target = 5
 vlc_modules = ["asf"]
 inventory_ref = "inventory/formats.json#asf-wmv"
-status = { windows = "implemented", linux = "partial", macos = "implemented", web = "not_started" }
-evidence = "crates/demux/src/asf/** (cards 6.ASF-a header tree + 6.ASF-b Data Object packets/fragment reassembly hold-and-flush + 6.ASF-c Simple-Index seeking with bounded linear fallback, issue #9; record docs/formats/container-asf.md; 36-test asf unit suite in the 454-test demux crate; ffmpeg 7.1.5 sha256-pinned fixture differential incl. live ffprobe codec + -count_packets cross-check); Linux-only evidence, CI 3-OS pending; docs/corpus/compat-matrix-20261110.md (this run's matrix table + raw rows)"
-notes = "Decision card 5.K3-I self-build executed clean-room (spec text unavailable in sandbox — every layout byte-verified against muxer output, [VERIFY-P0] spec pin recorded in the record). WMA audio decode blocked codec-side (see codec-audio-wma) — container emits WAVEFORMATEX-described objects regardless; broadcast files refuse typed (ffprobe agrees, measured); variable packet size + compressed replication refuse typed as unverified shapes. 2026-11-10T20:07:51Z compat-matrix gap triage (issue #53, card 8.B2; applied by cargo xtask compat-matrix apply-transitions): linux implemented->partial — compat-matrix run (linux-native lane): the open path REFUSES the corpus files of probe format `asf` — unsupported (sniffed 30 26 b2 75 8e 66 cf 11 a6 d9 00 aa 00 62 ce 6c) (probe.no-demuxer): probe hints: extension=wmv, size=10329. The container claim cannot be exercised end-to-end through the player's open path. Next step: wire the missing probe signature / container-registry arm for `asf` (the ivf/mpegps open-path wiring precedent), then re-run the matrix"
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "library: crates/demux/src/asf/** (cards 6.ASF-a header tree + 6.ASF-b Data Object packets/fragment reassembly hold-and-flush + 6.ASF-c Simple-Index seeking with bounded linear fallback; FX1-A07 landed the header child-size panic guard — crates/demux/tests/fx1_a07_asf_child_size.rs; the asf unit suite inside the demux crate; record docs/formats/container-asf.md) — UNREACHABLE from every shipped lane: the post-probe container dispatch carries NO asf arm (apps/cli/src/containers/mod.rs — adts..wav then the unwired_refusal catch-all; rg asf = 0) and the probe registers no ASF signature, so every shipped binary refuses ASF typed (probe.no-demuxer — executed by the compat-matrix run, docs/corpus/compat-matrix-20261110.md; audit/final/CONTRADICTIONS.md C-009)"
+notes = "Decision card 5.K3-I self-build executed clean-room (spec text unavailable in sandbox — every layout byte-verified against muxer output, [VERIFY-P0] spec pin recorded in the record). WMA audio decode blocked codec-side (see codec-audio-wma) — container emits WAVEFORMATEX-described objects regardless; broadcast files refuse typed (ffprobe agrees, measured); variable packet size + compressed replication refuse typed as unverified shapes. 2026-11-10T20:07:51Z compat-matrix gap triage (issue #53, card 8.B2; applied by cargo xtask compat-matrix apply-transitions): linux implemented->partial — compat-matrix run (linux-native lane): the open path REFUSES the corpus files of probe format `asf` — unsupported (sniffed 30 26 b2 75 8e 66 cf 11 a6 d9 00 aa 00 62 ce 6c) (probe.no-demuxer): probe hints: extension=wmv, size=10329. The container claim cannot be exercised end-to-end through the player's open path. Next step: wire the missing probe signature / container-registry arm for `asf` (the ivf/mpegps open-path wiring precedent), then re-run the matrix. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the win/mac `implemented` cells were fiction — C-009: the open path refuses ASF on EVERY platform (no probe signature, no container-registry arm; no executed ASF playback anywhere on record). Demoted windows/macos to partial (the linux truth): the demuxer library is real + tested but unreachable from every shipped lane; re-raise only behind the missing probe signature + container-registry arm + an executed open."
 
 [[feature]]
 id = "container-wav"
@@ -439,7 +439,7 @@ vlc_modules = ["avcodec"]
 inventory_ref = "inventory/formats.json#hevc"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
 evidence = "crates/codecs/src/video/hevc/** (cards 5.G1 parser 3/3 corpus lanes byte-verified + 5.G2 hw decode-path seam 571/0; record docs/formats/video-hevc.md)"
-notes = "Windows Store 'HEVC Video Extensions' USD 0.99 wrinkle (old deep-link id dead, HTTP 410); VA-API covers 8/10/12-bit + 4:2:2/4:4:4 on Intel; parser 5.G1; adapters 7.B (conditional on the H.264 hw path landing). 5.Q2-V backfill: partial per record — hw seam delivered (5.G2), software decode absent; Main-10/4:4:4 corpus absence recorded. 2026-11-09 (issue #2): Linux VA-API hw lane drafted as ADR-013 [proposed] (covers 8/10/12-bit + 4:2:2/4:4:4); software-decoder audit framework established by docs/dependencies/records/h264-software-decoder-audits.md — HEVC candidates (rust_h265/rust_h265) to be run through it next."
+notes = "Windows Store 'HEVC Video Extensions' USD 0.99 wrinkle (old deep-link id dead, HTTP 410); VA-API covers 8/10/12-bit + 4:2:2/4:4:4 on Intel; parser 5.G1; adapters 7.B (conditional on the H.264 hw path landing). 5.Q2-V backfill: partial per record — hw seam delivered (5.G2), software decode absent; Main-10/4:4:4 corpus absence recorded. 2026-11-09 (issue #2): Linux VA-API hw lane drafted as ADR-013 [proposed] (covers 8/10/12-bit + 4:2:2/4:4:4); software-decoder audit framework established by docs/dependencies/records/h264-software-decoder-audits.md — HEVC candidates (rust_h265/rust_h265) to be run through it next. 2026-11-29 refresh (Devil-Fix wave FX10, agent FX10-A07, F3.5 HEVC decision — evidence/notes only, status unchanged): executed truth — the shipped binary refuses HEVC tracks with the typed codec-unavailable exit 65 (audit/verify/W20-A02-reverification.md:103; audit/final/MP4-REALITY-TRACE.md:33/:68 — open sample-hevc.mp4 -> 'no decoder for hevc', exit 65; the refusal string is source-derived from LANDED_DECODER_FAMILIES, pipeline_host.rs:453-529, hevc absent — no decoder_for arm at :255-410). The 5.G2 hw seam IS in-tree (crates/codecs/src/video/hevc/hw.rs 403L + decode.rs HevcDecoder + the 17-test packetization suite crates/codecs/tests/hevc_hw_path.rs) with ZERO shipped consumers (rg HevcHw|HevcDecoder over apps/ = 0; platform-hwdecode-hevc row = UNREACHABLE, REALITY-RESCORE §2.2 row 175). DECISION (record docs/formats/video-hevc.md, FX10-A07 amendment 2026-11-29 — the record's two contradictory 2026-10 halves are superseded there): KEEP REFUSING — adapters stay Phase-7 (7.B1-7.B3; ADR-013 [proposed]), software stays blocked; partial stays the honest parse-real/decode-absent class (SHALLOW, REALITY-SCORE :321)."
 
 [[feature]]
 id = "codec-video-hevc-software"
@@ -453,7 +453,7 @@ inventory_ref = "inventory/formats.json#hevc"
 status = { windows = "blocked", linux = "blocked", macos = "blocked", web = "blocked" }
 evidence = ""
 blocked_reason = "Same conformance-gated track as codec-video-h264-software (framework defined 2026-11-09 in docs/dependencies/records/h264-software-decoder-audits.md): HEVC candidates rusty_h265 0.6.2 / rust_h265 0.1.0 still unaudited — young/unproven (feasibility video-codecs §2); running the H.264 audit framework over them is the recorded next step (R-02, doc 14 §2.2). Distribution legality additionally unresolved until ADR-010."
-notes = "Phase 5 = track decision (5.G2 conditional). 2026-11-09: hw lane drafted (ADR-013 VA-API [proposed]); software-candidate audit still owed."
+notes = "Phase 5 = track decision (5.G2 conditional). 2026-11-09: hw lane drafted (ADR-013 VA-API [proposed]); software-candidate audit still owed. 2026-11-29 refresh (Devil-Fix wave FX10, agent FX10-A07, F3.5 HEVC decision — notes only, status unchanged): software decode stays blocked on BOTH standing gates — the ADR-001 young-crate conformance audit (blocked_reason above) + ADR-010 distribution legality ([proposed], decision deferred to user + counsel). Executed refusal context: audit/verify/W20-A02-reverification.md:103 (sample-hevc.mp4, exit 65). DECISION recorded in the amended record docs/formats/video-hevc.md (FX10-A07 amendment, 2026-11-29): KEEP REFUSING — no new codec lane; blocked stays the honest class (ACCURATE-ABSENT, REALITY-SCORE :322)."
 
 [[feature]]
 id = "codec-video-av1"
@@ -898,8 +898,8 @@ phase_target = 5
 vlc_modules = ["subtitle", "subsdec"]
 inventory_ref = "inventory/formats.json#srt"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/subtitles/src/srt/** (card 5.M1; record docs/formats/sub-srt.md, 5.Q2-V: 6/6 ffmpeg 7.1.5 differential incl. UTF-16 both endians, 105/0 at card, 230/0 current tree)"
-notes = "5.M1 self-build S (stale crates kept as reference only); UTF-16/charset detection; fuzz_sub_srt; two-pass sidecar load per oracle evidence (sub_* probes). 5.Q2-V backfill: implemented per NEW record (5.M1 evidence)."
+evidence = "crates/subtitles/src/srt/** (card 5.M1; record docs/formats/sub-srt.md, 5.Q2-V: 6/6 ffmpeg 7.1.5 differential incl. UTF-16 both endians, 105/0 at card, 230/0 current tree); shipped consumer lane (2026-11-27, FX9-A03/A01): apps/cli/src/pipeline_host.rs — SidecarFormat::Srt byte-level load (load_sidecar: BOM matrix + label override), real-glyph render via font::session_pipeline, composite_onto the presented frames before scheduler.push; apps/cli/tests/fx9_a03_subtitle_composite.rs + fx9_a01_host_subtitle_verbs.rs"
+notes = "5.M1 self-build S (stale crates kept as reference only); UTF-16/charset detection; fuzz_sub_srt; two-pass sidecar load per oracle evidence (sub_* probes). 5.Q2-V backfill: implemented per NEW record (5.M1 evidence). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): the shipped session sidecar lane landed — subtitle.add-file loads .srt bytes (BOM detection + encoding override), cues render REAL glyphs (swash session pipeline) and composite onto the presented frames (fx9_a03_srt_sidecar_inks_inside_and_is_absent_outside_the_cue_window, fx9_a03_srt_cue_ink_lands_in_the_bottom_band, fx9_a03_composited_presented_frames_are_deterministic; the verb chain fx9_a01_add_file_is_served_and_lists_the_sidecar_track + fx9_a01_machine_mode_subtitle_verbs_answer_completed_not_refused)."
 
 [[feature]]
 id = "subtitle-ass-ssa"
@@ -911,8 +911,8 @@ phase_target = 5
 vlc_modules = ["subtitle", "libass"]
 inventory_ref = "inventory/formats.json#ass"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "crates/subtitles/src/ass/** (cards 5.M2a parser + 5.M2b render + issue #17 G-2 override-tag engine in ass/tags.rs, commit ba3dd0f; record docs/formats/sub-ass-ssa.md, 5.Q2-V: 3/3 real-ffmpeg ASS docs exact, 9/9 alignment-grid pixel-exact, 2000+2048 fuzz-lite runs clean; G-2: 267/0 lib tests incl. per-tag suites (1bd5519))"
-notes = "The R-09 gap: tag-coverage matrix (render/degrade/drop) + unsupported-tag counters per doc 06 §7.8; libass-output-as-oracle [PROPOSAL]; plain-text subset may land Phase 2 with styling subset in Phase 5 (feasibility subtitles §1 row 2); karaoke/positioning degrade honestly. 5.Q2-V backfill: partial per NEW record. G-2 (issue #17, commit ba3dd0f): override-tag MINIMUM now native — \\b \\i \\u \\s \\fs \\fn \\c \\1c \\alpha \\1a \\pos \\move -> styled runs + position override + per-run render; beyond-minimum tags still degrade honestly (dropped/unmapped counters); libass oracle impossible (C, forbidden)."
+evidence = "crates/subtitles/src/ass/** (cards 5.M2a parser + 5.M2b render + issue #17 G-2 override-tag engine in ass/tags.rs, commit ba3dd0f; record docs/formats/sub-ass-ssa.md, 5.Q2-V: 3/3 real-ffmpeg ASS docs exact, 9/9 alignment-grid pixel-exact, 2000+2048 fuzz-lite runs clean; G-2: 267/0 lib tests incl. per-tag suites (1bd5519)); shipped consumer lane (2026-11-27, FX9-A03/A05): apps/cli/src/pipeline_host.rs — SidecarFormat::Ass load rendered through render_styled_cue_with_pipeline over font::session_pipeline, composited onto the presented frames; apps/cli/tests/fx9_a03_subtitle_composite.rs + crates/subtitles/tests/fx9_a05_real_glyph_render.rs"
+notes = "The R-09 gap: tag-coverage matrix (render/degrade/drop) + unsupported-tag counters per doc 06 §7.8; libass-output-as-oracle [PROPOSAL]; plain-text subset may land Phase 2 with styling subset in Phase 5 (feasibility subtitles §1 row 2); karaoke/positioning degrade honestly. 5.Q2-V backfill: partial per NEW record. G-2 (issue #17, commit ba3dd0f): override-tag MINIMUM now native — \\b \\i \\u \\s \\fs \\fn \\c \\1c \\alpha \\1a \\pos \\move -> styled runs + position override + per-run render; beyond-minimum tags still degrade honestly (dropped/unmapped counters); libass oracle impossible (C, forbidden). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): the shipped sidecar lane renders ASS text through REAL glyphs (fx9_a03_ass_sidecar_composites_inside_the_cue_window; the A05 *_with_pipeline twins — render_styled_cue_with_pipeline crates/subtitles/src/ass/render.rs + per-char advance, free fns stay placeholder wrappers: fx9_a05_styled_runs_render_through_the_pipeline, fx9_a05_placeholder_wrapper_contract_byte_identical); status STAYS partial — the styling-subset honesty is unchanged (beyond-minimum tags degrade, karaoke/positioning degrade, libass oracle impossible)."
 
 [[feature]]
 id = "subtitle-vtt"
@@ -924,8 +924,8 @@ phase_target = 5
 vlc_modules = ["webvtt"]
 inventory_ref = "inventory/formats.json#vtt"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/subtitles/src/vtt/** (card 5.M3; record docs/formats/sub-vtt.md, 5.Q2-V: 3 real ffmpeg -c:s webvtt fixtures + settings_heavy handcrafted, 7003 fuzz inputs zero panics, 92/0 at card)"
-notes = "5.M3; webvtt-parser 1.2.0 candidate; cue settings map to our position model; <v>/<c> tags degrade to plain runs. 5.Q2-V backfill: implemented per NEW record (5.M3 evidence)."
+evidence = "crates/subtitles/src/vtt/** (card 5.M3; record docs/formats/sub-vtt.md, 5.Q2-V: 3 real ffmpeg -c:s webvtt fixtures + settings_heavy handcrafted, 7003 fuzz inputs zero panics, 92/0 at card); shipped consumer lane (2026-11-27, FX9-A03/A01): apps/cli/src/pipeline_host.rs — SidecarFormat::Vtt load (decode_text + vtt::parse, typed refusal on a missing header) rendered via font::session_pipeline and composited onto the presented frames; apps/cli/tests/fx9_a03_subtitle_composite.rs"
+notes = "5.M3; webvtt-parser 1.2.0 candidate; cue settings map to our position model; <v>/<c> tags degrade to plain runs. 5.Q2-V backfill: implemented per NEW record (5.M3 evidence). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): the shipped session sidecar lane landed — fx9_a03_vtt_sidecar_composites_inside_the_cue_window + the shared ink-window/bottom-band/determinism oracles of fx9_a03_subtitle_composite.rs; cue settings still map to our position model, <v>/<c> tags still degrade to plain runs."
 
 [[feature]]
 id = "subtitle-microdvd"
@@ -938,7 +938,7 @@ vlc_modules = ["subtitle", "subsdec"]
 inventory_ref = "inventory/formats.json#microdvd"
 status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
 evidence = ""
-notes = "fps handshake (container or user override) must be explicit — [VERIFY default-fps policy]; oracle observed fps inference."
+notes = "fps handshake (container or user override) must be explicit — [VERIFY default-fps policy]; oracle observed fps inference. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified ACCURATE-ABSENT — zero MicroDVD parsers tree-wide (rg -i microdvd over crates/ apps/ *.rs = 0 hits); the FX9 sidecar lane dispatches exactly srt/vtt/ass|ssa/sup(.pgs)/idx(.vobsub) — no microdvd entry; not_started stands."
 
 [[feature]]
 id = "subtitle-subviewer"
@@ -951,7 +951,7 @@ vlc_modules = ["subtitle", "subsdec"]
 inventory_ref = "inventory/formats.json#subviewer"
 status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
 evidence = ""
-notes = "Trivial self-build S; encoding oddities only."
+notes = "Trivial self-build S; encoding oddities only. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified ACCURATE-ABSENT — zero SubViewer parsers tree-wide (rg -i subviewer over crates/ apps/ *.rs = 0 hits); no sidecar entry in the FX9 lane; not_started stands."
 
 [[feature]]
 id = "subtitle-sami"
@@ -964,7 +964,7 @@ vlc_modules = ["subtitle", "subsdec"]
 inventory_ref = "inventory/formats.json#sami"
 status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
 evidence = ""
-notes = "Self-build S–M; full CSS degrades."
+notes = "Self-build S–M; full CSS degrades. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified ACCURATE-ABSENT — zero SAMI parsers tree-wide (rg -i sami over crates/ apps/ *.rs = 0 hits); no sidecar entry in the FX9 lane; not_started stands."
 
 [[feature]]
 id = "subtitle-ttml"
@@ -977,7 +977,7 @@ vlc_modules = ["ttml"]
 inventory_ref = "inventory/formats.json#ttml"
 status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
 evidence = ""
-notes = "Self-build M; subtitle-semantics subset; broadcast TTML loses advanced styling (same gap class as ASS, smaller audience)."
+notes = "Self-build M; subtitle-semantics subset; broadcast TTML loses advanced styling (same gap class as ASS, smaller audience). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified ACCURATE-ABSENT — zero TTML parsers tree-wide (rg -i ttml over crates/ apps/ *.rs = 0 hits); no sidecar entry in the FX9 lane; not_started stands."
 
 [[feature]]
 id = "subtitle-pgs"
@@ -989,8 +989,8 @@ phase_target = 6
 vlc_modules = ["avcodec"]
 inventory_ref = "inventory/formats.json#pgs"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/subtitles/src/pgs/** (card 5.N1, ADR-012 self-build, zero deps, in tree by the 5.R2-V Phase-5 exit 3116aec: PCS/WDS/PDS/ODS/END segments in BOTH framings (.sup PTS-prefixed + Matroska-stripped), epoch state machine, multi-fragment ODS assembly, RLE 0x00 escapes, BT.601-vs-BT.709-by-height palette -> CompositedCue; 32 unit tests + fuzz_sub_pgs survival harness, all green in this tree 2026-10-26)"
-notes = "Conditional 5.N1 on the compositing contract; OverlayLayer refinement of doc 03 §4.11; YCbCr palette implemented (BT.601/709 by video height, the reference rule — the old [VERIFY] is resolved); full bitmap parity possible (no styling gap). Row was STALE not_started x4 with empty evidence while 5.N1 shipped — flipped 2026-10-26 as a RECORDS CORRECTION only (no new code this session); docs/formats record owed (G-1 class gap)."
+evidence = "crates/subtitles/src/pgs/** (card 5.N1, ADR-012 self-build, zero deps, in tree by the 5.R2-V Phase-5 exit 3116aec: PCS/WDS/PDS/ODS/END segments in BOTH framings (.sup PTS-prefixed + Matroska-stripped), epoch state machine, multi-fragment ODS assembly, RLE 0x00 escapes, BT.601-vs-BT.709-by-height palette -> CompositedCue; 32 unit tests + fuzz_sub_pgs survival harness, all green in this tree 2026-10-26); shipped consumers (2026-11-27, FX9): SIDECAR .sup — apps/cli/src/pipeline_host.rs SidecarFormat::Pgs (load_pgs_sidecar) onto the compositing lane; EMBEDDED TS-track — the decoder_for \"pgssub\" arm (pipeline_host.rs:375) wiring FX9-A04 crates/codecs/src/subtitle/pgs.rs PgsSubtitleDecoder (crates/codecs/tests/fx9_a04_pgs_subtitle_decoder.rs, 8 tests), TS stream-type 0x90 mint crates/demux/src/ts/mod.rs:367; registry pins apps/cli/tests/fx2_a01_registry_truth.rs + command_surface.rs"
+notes = "Conditional 5.N1 on the compositing contract; OverlayLayer refinement of doc 03 §4.11; YCbCr palette implemented (BT.601/709 by video height, the reference rule — the old [VERIFY] is resolved); full bitmap parity possible (no styling gap). Row was STALE not_started x4 with empty evidence while 5.N1 shipped — flipped 2026-10-26 as a RECORDS CORRECTION only (no new code this session); docs/formats record: docs/formats/sub-pgs.md (G-1 closed by card 8.G1 2026-11-10 — the earlier 'record owed' tail was stale; FX9-A07 amendment 2026-11-27). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): BOTH consumers shipped — the .sup sidecar (fx9_a03_pgs_sup_sidecar_composites_the_crafted_display_set) and the embedded TS track (fx9_a03_embedded_overlay_reconstructs_and_composites; fx9_a04_decode_emits_subtitle_frame_with_overlay_geometry, fx9_a04_overlay_cues_z_ordered_per_pcs_object_order, fx9_a04_ts_pgs_descriptor_and_engine_lane_semantics), composite_onto the presented frames closing the record's R-27 overlay gap; honest gaps: no real-Blu-ray .sup corpus differential (crafted display sets only — same no-differential class as DVB/VobSub) and the embedded lane is TS-only (no mkv S_HDMV/PGS descriptor mint; mkv subtitle tracks deselect at open)."
 
 [[feature]]
 id = "subtitle-dvb-subs"
@@ -1003,7 +1003,7 @@ vlc_modules = ["dvbsub"]
 inventory_ref = "inventory/formats.json#dvb-subs-teletext"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
 evidence = "crates/subtitles/src/dvb/** (card 5.N2, commits ab696b4+93a53ec: EN 300 743 segment/CLUT/RLE/page machine -> CompositedCue; 230/0 subtitles gates incl. dvb_vobsub_fuzz_survival); record docs/formats/sub-dvb.md (G-1 closed, 2026-10-26)"
-notes = "Conditional 5.N2; pairs with TS work 5.I1. 5.Q2-V backfill: implemented (5.N2) — honest gap: NO reference-encoder differential (ffmpeg 7.1.5 refuses text->bitmap; bit tables cross-checked line-by-line vs ffmpeg RLE semantics), no corpus lane, record owed."
+notes = "Conditional 5.N2; pairs with TS work 5.I1. 5.Q2-V backfill: implemented (5.N2) — honest gap: NO reference-encoder differential (ffmpeg 7.1.5 refuses text->bitmap; bit tables cross-checked line-by-line vs ffmpeg RLE semantics), no corpus lane; record docs/formats/sub-dvb.md. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified NO carriage lane — the crate library stands (230/0 gates) but zero shipped consumers (rg dvb over apps/cli/src/pipeline_host.rs = 0: no decoder_for arm, no TS dvbsub descriptor mint, no sidecar format — the FX9 lane wired srt/vtt/ass/pgs/vobsub only); the UNREACHABLE class stands, no FX9 claim."
 
 [[feature]]
 id = "subtitle-teletext"
@@ -1017,6 +1017,7 @@ inventory_ref = "inventory/formats.json#dvb-subs-teletext"
 status = { windows = "blocked", linux = "blocked", macos = "blocked", web = "blocked" }
 evidence = ""
 blocked_reason = "zvbi is a C library — forbidden; Teletext is effectively its own project (M–L) (feasibility subtitles §1.1 census disposition). [VERIFY] whether any v2 appetite exists."
+notes = "2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified ACCURATE-ABSENT — zero Teletext decoders tree-wide (rg -i teletext over crates/ apps/ *.rs = 0 hits); zvbi stays C-forbidden and the FX9 lane wired no VBI carriage; blocked stands."
 
 [[feature]]
 id = "subtitle-cc-608-708"
@@ -1029,7 +1030,7 @@ vlc_modules = ["cc", "zvbi"]
 inventory_ref = "inventory/formats.json#cc-608-708"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
 evidence = "crates/subtitles/src/cc/** (card 5.N3, ADR-012 option-1 staged self-build, in tree by the 5.R2-V Phase-5 exit 3116aec: FULL EIA-608 channel machine — parity, field/channel latch, PAC/mid-row/tab, 15x32 double-buffered grids, pop-on/roll-up/paint-on; STAGED CEA-708 — DTVCC fragment reassembly, service-block layer, service-1 608-compat route; carriage grammars GA94 SEI type-4 + MPEG-2 picture-user_data + SCTE-20; render to CompositedCue over the 704x480 NTSC reference; 26 unit + 11 cc_acceptance tests, all green in this tree 2026-10-26)"
-notes = "Conditional 5.N3: extraction carriage grammars live in the subtitles crate; the codecs-side SEI/user-data FEED wiring (H.264 5.F1 consume seam) and the 708 ADVANCED window model remain open (staged partial, per the module honesty table); cea608 crate = builder not decoder (unchanged). Row was STALE not_started x4 with empty evidence while 5.N3 shipped — flipped 2026-10-26 as a RECORDS CORRECTION only (no new code this session); docs/formats record owed (G-1 class gap)."
+notes = "Conditional 5.N3: extraction carriage grammars live in the subtitles crate; the codecs-side SEI/user-data FEED wiring (H.264 5.F1 consume seam) and the 708 ADVANCED window model remain open (staged partial, per the module honesty table); cea608 crate = builder not decoder (unchanged). Row was STALE not_started x4 with empty evidence while 5.N3 shipped — flipped 2026-10-26 as a RECORDS CORRECTION only (no new code this session); docs/formats record: docs/formats/sub-cc.md (G-1 closed by card 8.G1 2026-11-10 — the earlier 'record owed' tail was stale; FX9-A07 amendment 2026-11-27). 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): re-verified NO carriage lane this wave — the SEI/user-data feed stays unwired (rg eia608|cea708 over crates/codecs/src + apps/cli/src = 0: no decoder arm, no carriage; the FX9 embedded lane wired pgssub only), so the UNREACHABLE class stands; the CC PAC-range fix ALREADY landed earlier in FX1-A09 (crates/subtitles/src/cc/eia608.rs:384 (0x10..=0x1F) control-family PAC dispatch + crates/subtitles/tests/fx1_a09_guards.rs:68 fx1_a09_cc_pac_range_renders_hello_world) — cited, NOT re-claimed as FX9 work."
 
 [[feature]]
 id = "subtitle-vobsub"
@@ -1041,8 +1042,8 @@ phase_target = 8
 vlc_modules = ["spudec", "svcdsub", "cvdsub"]
 inventory_ref = "inventory/formats.json#subtitle-census-tail"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/subtitles/src/vobsub/** (card 5.N2, commits ab696b4+93a53ec: idx/spu parse, 128 KiB cap, grayscale fallback, damage ledger; 230/0 gates); record docs/formats/sub-vobsub.md (G-1 closed, 2026-10-26)"
-notes = "vobsub 0.2.3 crate (CC0) path verified; palette/idx-sync hardening; DVD-Video navigation itself blocked separately (platform-disc-dvd). Priority per feasibility subtitles §1 row 11. 5.Q2-V backfill: implemented (5.N2) — same no-differential honesty as DVB; record owed."
+evidence = "crates/subtitles/src/vobsub/** (card 5.N2, commits ab696b4+93a53ec: idx/spu parse, 128 KiB cap, grayscale fallback, damage ledger; 230/0 gates); record docs/formats/sub-vobsub.md (G-1 closed, 2026-10-26); shipped consumer lane (2026-11-27, FX9-A03/A01): apps/cli/src/pipeline_host.rs — SidecarFormat::Vobsub (.idx load + the .sub sibling read, parse_vobsub + vobsub_cues) composited onto the presented frames; apps/cli/tests/fx9_a03_subtitle_composite.rs"
+notes = "vobsub 0.2.3 crate (CC0) path verified; palette/idx-sync hardening; DVD-Video navigation itself blocked separately (platform-disc-dvd). Priority per feasibility subtitles §1 row 11. 5.Q2-V backfill: implemented (5.N2) — same no-differential honesty as DVB. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): the shipped SIDECAR consumer landed (fx9_a03_vobsub_idx_sub_pair_sidecar_composites_inside_the_cue_window — the .idx/.sub pair crafted in-test; the SVCD/CVD siblings stay absent, this lane covers IDX/SUB only); honest delimit: the EMBEDDED lane is descriptor-minted only — the PS demuxer mints \"dvd_subtitle\" (crates/demux/src/ps/mod.rs:171) but decoder_for has no dvd_subtitle arm, so PS-embedded VobSub has no decoder yet."
 
 [[feature]]
 id = "subtitle-kate"
@@ -1090,8 +1091,8 @@ priority = "P1"
 phase_target = 5
 inventory_ref = "inventory/options-linux.json#subsdec-encoding"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "crates/subtitles/src/srt/encoding.rs (card 5.M1: BOM matrix UTF-8/UTF-16LE/UTF-16BE + BOM-less UTF-8 lossy fallback + damage)"
-notes = "From 5.M1 AC (encoding detection incl. UTF-16); subsdec-encoding option in inventory; priority reasoned. 5.Q2-V backfill: partial — BOM-class detection landed (5.M1); BOM-less UTF-16 deliberately NOT sniffed; full subsdec-class charset heuristics not started."
+evidence = "crates/subtitles/src/srt/encoding.rs (card 5.M1: BOM matrix UTF-8/UTF-16LE/UTF-16BE + BOM-less UTF-8 lossy fallback + damage); shipped surface (2026-11-27, FX9-A03/A01): apps/cli/src/pipeline_host.rs — the sidecar load is byte-level (decode_text: utf-8/utf-8-bom/utf-16le/utf-16be/windows-1252 label decode + BOM strip; the srt parser's own BOM matrix answers SrtDocument.encoding) + the live subtitle.set-encoding verb re-decodes the retained raw bytes (SubtitleLane::set_encoding); apps/cli/tests/fx9_a01_host_subtitle_verbs.rs"
+notes = "From 5.M1 AC (encoding detection incl. UTF-16); subsdec-encoding option in inventory; priority reasoned. 5.Q2-V backfill: partial — BOM-class detection landed (5.M1); BOM-less UTF-16 deliberately NOT sniffed; full subsdec-class charset heuristics not started. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): status STAYS honest-partial — what works now: the byte-level sidecar load (BOM matrix incl. UTF-16 both endians + explicit label overrides utf-8/utf-8-bom/utf-16le/utf-16be/windows-1252 via subtitle.add-file's encoding arg) and the live subtitle.set-encoding verb (re-decode of the retained raw bytes + read-back of the encoding in effect — fx9_a01_set_encoding_and_scale_read_back_the_applied_values); what does NOT: BOM-less UTF-16 still deliberately un-sniffed, full subsdec-class charset heuristics/chardet still not started."
 
 [[feature]]
 id = "subtitle-census-tail"
@@ -1121,8 +1122,8 @@ phase_target = 5
 vlc_modules = ["freetype", "tdummy"]
 inventory_ref = "inventory/modules-summary.md#s5"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "crates/subtitles/src/compositing/** + model (cards 5.L1+5.L2: CueBitmap/CueLayout/place_cue pixel-exact math, 176-cue x 9-alignment roundtrip matrix, timing edges; 5.M2b placeholder glyph metrics: monospace-widest-char, integer ratios, no floats)"
-notes = "freetype is C — forbidden (the single biggest parity-visible substitution with libass); crate choice [VERIFY-P0]; libass-output-as-oracle [PROPOSAL] (feasibility subtitles §2.4 font-stack flag). 5.Q2-V backfill: partial — bitmap compositing + placeholder block glyphs landed; the REAL font stack (freetype replacement) is NOT started — crate choice [VERIFY-P0] stands; every text cue currently renders as placeholder blocks."
+evidence = "crates/subtitles/src/compositing/** + model (cards 5.L1+5.L2: CueBitmap/CueLayout/place_cue pixel-exact math, 176-cue x 9-alignment roundtrip matrix, timing edges; 5.M2b placeholder glyph metrics: monospace-widest-char, integer ratios, no floats); real glyphs (2026-11-27, FX9-A02): swash =0.2.10 admitted behind the GlyphPipeline seam (docs/dependencies/allowlist.md row + records/font-stack-0.2.10.md R11 amendment) — SwashPipeline crates/subtitles/src/font/swash.rs over the bundled DejaVuSans.ttf (759,720 bytes, include_bytes! font/mod.rs:510), font::session_stack/session_pipeline, per-char advance default method; the shipped lane renders text cues through it (apps/cli/src/pipeline_host.rs:1815); crates/subtitles/tests/fx9_a02_font_stack.rs (9) + fx9_a05_real_glyph_render.rs (6)"
+notes = "freetype is C — forbidden (the single biggest parity-visible substitution with libass); crate choice [VERIFY-P0]; libass-output-as-oracle [PROPOSAL] (feasibility subtitles §2.4 font-stack flag). 5.Q2-V backfill: partial — bitmap compositing + placeholder block glyphs landed; the REAL font stack (freetype replacement) is NOT started — crate choice [VERIFY-P0] stands; every text cue currently renders as placeholder blocks. 2026-11-27 refresh (Devil-Fix wave FX9, agent FX9-A07, F3.1/F2.1 matrix sweep): the freetype replacement LANDED and ships in the CLI subtitle lane — the [VERIFY-P0] crate choice resolved to swash (pre-audited record, R11 admission amendment), real metrics/advances/masks per glyph (fx9_a02_session_pipeline_is_swash, fx9_a02_advance_is_real_per_char, fx9_a02_masks_differ_per_char, fx9_a02_descender_reaches_below_baseline; fx9_a05_per_char_advance_variance, fx9_a05_non_solid_block_coverage, fx9_a05_styled_runs_render_through_the_pipeline), the A05 *_with_pipeline twins thread &dyn GlyphPipeline (srt cue_layout/text_box/place_plain_text + ass render_plain/styled_cue twins) with the free fns kept as placeholder wrappers (fx9_a05_placeholder_wrapper_contract_byte_identical) — 'placeholder blocks' is no longer the shipped truth. Status STAYS honest-partial, delimiting what does NOT ship: single-character shaping only (one char in, one cluster out — no run-level shaping: ligatures/contextual joining/RTL reordering absent), the one bundled DejaVu Sans face (no attached-font selection), no renderer-wgpu text atlas (glyph masks composite in the subtitle lane pre-renderer), OSD still has no text consumer (textrender-osd row)."
 
 [[feature]]
 id = "textrender-osd"
@@ -1164,8 +1165,8 @@ phase_target = 4
 vlc_modules = ["playlist"]
 inventory_ref = "inventory/formats.json#m3u-m3u8"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "crates/playlists/src/m3u.rs (cards 4.D1 M3U + 5.O1a HLS #EXT-X-* media-playlist v1 subset: 3 ffmpeg-generated fixtures byte-identical, EXTINF sums vs ffprobe 9.046543/9.046539, RFC 3986 join 23+19 pinned, 10k fuzz runs; 38/0)"
-notes = "v0 ships 4.D1 (Phase 4); attribute/M3U8 polish 5.O1; self-build S (2017-frozen m3u crate unsuitable); HLS media-playlist parse shares the grammar (network-hls). 5.Q2-V backfill: partial — M3U + HLS MEDIA playlist landed; master playlists (EXT-X-STREAM-INF) Phase 6; KEY/MAP recorded-not-resolved."
+evidence = "crates/playlists/src/m3u.rs (cards 4.D1 M3U + 5.O1a HLS #EXT-X-* media-playlist v1 subset: 3 ffmpeg-generated fixtures byte-identical, EXTINF sums vs ffprobe 9.046543/9.046539, RFC 3986 join 23+19 pinned, 10k fuzz runs; 38/0) + the SHIPPED consumer lane (FX10-A09/A03, rg-verified 2026-11-30): apps/cli/src/playlist_files.rs parse_classified m3u arm (playlists::parse_bytes) behind playlist.load AND the open lane's playlist-first branch — lumen open playlist.m3u populates the host queue (apps/cli/src/host.rs queue field; apps/cli/src/queue.rs QueueModel), playlist.load/save wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51); executed: apps/cli/tests/fx10_a09_playlist_file_load.rs (fx10_a09_machine_mode_open_loads_the_crafted_m3u_into_the_queue + fx10_a09_machine_mode_playlist_load_answers_the_typed_refusals) + apps/cli/tests/fx10_a03_playlist_host_verbs.rs (fx10_a03_open_playlist_file_lane_plays_item_one + fx10_a03_load_appends_or_replaces + fx10_a03_save_m3u8_and_json_with_the_xspf_refusal)"
+notes = "v0 ships 4.D1 (Phase 4); attribute/M3U8 polish 5.O1; self-build S (2017-frozen m3u crate unsuitable); HLS media-playlist parse shares the grammar (network-hls). 5.Q2-V backfill: partial — M3U + HLS MEDIA playlist landed; master playlists (EXT-X-STREAM-INF) Phase 6; KEY/MAP recorded-not-resolved. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the loader lane is SERVED — crates/playlists finally has a shipped consumer (apps/cli/Cargo.toml:63; FX10-A09) and the queue populates (FX10-A03's Ended-edge auto-advance walks it). The row's own delimit is unchanged by the consumer lane: master playlists (EXT-X-STREAM-INF) Phase 6; KEY/MAP recorded-not-resolved; the save side rides plfeat-save-load. Status stays partial = the media-playlist parse subset, now consumer-served."
 
 [[feature]]
 id = "plfmt-pls"
@@ -1177,8 +1178,8 @@ phase_target = 5
 vlc_modules = ["playlist"]
 inventory_ref = "inventory/formats.json#pls"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/playlists/src/pls.rs (card 5.O1b: golden truth-sets handcrafted basic/sparse/dirty, exact warning-sequence asserts, fuzz-lite no-panic; 46/0 playlists gates)"
-notes = "5.O1; self-build S for uniform errors + fuzz; pls 0.2.3 crate as cross-check oracle. 5.Q2-V backfill: implemented (5.O1b); PLS<->M3U bridge roundtrip lossless."
+evidence = "crates/playlists/src/pls.rs (card 5.O1b: golden truth-sets handcrafted basic/sparse/dirty, exact warning-sequence asserts, fuzz-lite no-panic; 46/0 playlists gates) + the SHIPPED consumer lane (FX10-A09/A03, rg-verified 2026-11-30): apps/cli/src/playlist_files.rs parse_classified pls arm (playlists::parse_pls_bytes) behind playlist.load AND the open lane's playlist-first branch — playlist.load wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51); executed: apps/cli/tests/fx10_a09_playlist_file_load.rs (fx10_a09_machine_mode_playlist_load_answers_the_typed_refusals) + apps/cli/tests/fx10_a03_playlist_host_verbs.rs (fx10_a03_load_appends_or_replaces)"
+notes = "5.O1; self-build S for uniform errors + fuzz; pls 0.2.3 crate as cross-check oracle. 5.Q2-V backfill: implemented (5.O1b); PLS<->M3U bridge roundtrip lossless. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the parse claim is now CONSUMER-SERVED — the loader lane reads PLS through playlist.load and the open lane's playlist-first branch into the host QueueModel (FX10-A09; apps/cli/Cargo.toml:63). Status stays implemented (parse is the row's whole claim; the save side rides plfeat-save-load)."
 
 [[feature]]
 id = "plfmt-xspf"
@@ -1189,9 +1190,9 @@ priority = "P0"
 phase_target = 5
 vlc_modules = ["playlist", "export"]
 inventory_ref = "inventory/formats.json#xspf"
-status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/playlists/src/xspf.rs (card 5.O1b: hand-rolled XML-subset pull parser, zero new deps, CDATA + entities, depth guard 64; 46/0 playlists gates)"
-notes = "5.O1; xspf 0.4.2 crate as cross-check oracle; also an export target (plfeat-save-load). 5.Q2-V backfill: implemented (5.O1b); creator/annotation M3U-bridge asymmetry documented."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "crates/playlists/src/xspf.rs (card 5.O1b: hand-rolled XML-subset pull parser, zero new deps, CDATA + entities, depth guard 64; 46/0 playlists gates) + the SHIPPED consumer lane for the PARSE half (FX10-A09/A03, rg-verified 2026-11-30): apps/cli/src/playlist_files.rs parse_classified xspf arm (playlists::parse_xspf_bytes) behind playlist.load AND the open lane's playlist-first branch (playlist.load wired=true — docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51; executed fx10_a09_machine_mode_playlist_load_answers_the_typed_refusals + fx10_a03_load_appends_or_replaces) — the WRITE half refuses typed (apps/cli/src/host.rs playlist_save Xspf arm: no XSPF writer exists — an honest refusal, never a fabricated writer, the FX10-A03 do-not-fabricate decision; pinned by fx10_a03_save_m3u8_and_json_with_the_xspf_refusal — m3u8/m3u + json save, xspf refused)"
+notes = "5.O1; xspf 0.4.2 crate as cross-check oracle; also an export target (plfeat-save-load). 5.Q2-V backfill: implemented (5.O1b); creator/annotation M3U-bridge asymmetry documented. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the parse half is consumer-served (playlist.load reads xspf into the host queue) and executed; the write half honestly refuses — playlist.save answers the typed Unsupported refusal for xspf (no writer exists anywhere in the tree — REALITY-SCORE R6 honest-partial). Status implemented → partial: the row claims Parse (and write); the working subset = the served parse lane."
 
 [[feature]]
 id = "plfmt-asx"
@@ -1228,8 +1229,8 @@ priority = "P2"
 phase_target = 5
 inventory_ref = "inventory/formats.json#cue"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/playlists/src/cue.rs (card 5.O2: 3 handcrafted AC sheets vs hand-computed frame->ns truth, zero-gap joins pinned exactly, 13 typed warnings, 4600-track stress; playlists gates green at card)"
-notes = "5.O2 self-build S — cue crate = libcue C bindings (fails E-test); oracle = negative probe (no module claimed cue); scope decision V10 to 0.D3. 5.Q2-V backfill: implemented (5.O2); pregap excluded from duration, exposed separately."
+evidence = "crates/playlists/src/cue.rs (card 5.O2: 3 handcrafted AC sheets vs hand-computed frame->ns truth, zero-gap joins pinned exactly, 13 typed warnings, 4600-track stress; playlists gates green at card) + the SHIPPED lane's typed CUE refusal (FX10-A09, rg-verified 2026-11-30): apps/cli/src/playlist_files.rs cue_refusal (:245-252 — the early refusal in parse_classified before any further read: cue sheets are the music-file lane (Phase-4), stage playlist / code Unsupported with the format=cue detail) — the loader never wrong-lane-parses a CUE file; executed as the typed-refusal oracle of fx10_a09_machine_mode_playlist_load_answers_the_typed_refusals"
+notes = "5.O2 self-build S — cue crate = libcue C bindings (fails E-test); oracle = negative probe (no module claimed cue); scope decision V10 to 0.D3. 5.Q2-V backfill: implemented (5.O2); pregap excluded from duration, exposed separately. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): NO status change — the parser library stands (cue.rs) and the shipped consumer lane now exists but refuses CUE typed (the music-file lane owns the consumer side, Phase-4; playlist_files.rs:245-252 rg-verified). Both readings recorded for the re-score: the parser is real (the library half) while the shipped lane refuses typed — the R3-vs-R6 judgment rides audit/fix/REALITY-RESCORE.md, not this row's status."
 
 [[feature]]
 id = "plfmt-census-tail"
@@ -1258,9 +1259,9 @@ priority = "P0"
 phase_target = 2
 vlc_modules = ["filesystem"]
 inventory_ref = "inventory/formats.json#file"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "2.A1 input crate; first vertical."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: crates/input/src/file.rs (`FileAccess::open` — bounded buffered seekable local-file stream) constructed by the shipped local open lane (apps/cli/src/demux_host.rs — the canonical tail every local open lane shares, bare paths and file:// URIs alike) + executed by the orchestrator baseline through the shipped release binary (audit/runs/baseline/rc-smoke.txt headless-decode lanes exit 0; audit/runs/baseline/mp4-smoke.md)"
+notes = "2.A1 input crate; first vertical. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the shipped `lumen open` local lane IS `input::FileAccess` (demux_host.rs, rg-verified) — the first vertical's core open path was hiding behind a not_started row with empty evidence (audit/final/CONTRADICTIONS.md C-012; REALITY-SCORE row 084 UNDERSTATED). Status implemented: linux-executed baseline evidence; win/mac the same pure-Rust code per house convention (CI 3-OS pending); web stays its own lane."
 
 [[feature]]
 id = "protocol-directory"
@@ -1410,9 +1411,9 @@ priority = "P0"
 phase_target = 6
 vlc_modules = ["access"]
 inventory_ref = "inventory/formats.json#http-https"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "6.A1: ureq or reqwest per ADR-011; all network responses are untrusted input (MP §12); mock-server tests (redirect loops, timeouts, 416 range)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: crates/streaming/src/client.rs (the production `UreqClient` — the real HTTP(S) transport behind the HttpFetch port: deadlines, bounded redirects + visited-loop detection, cross-host policy, Authorization never re-sent on a followed hop) constructed by the shipped http(s) open lane (apps/cli/src/demux_host.rs `open_http_source` → `streaming::schemes::SchemeRegistry::new()` — the production registry's UreqClient) + the loopback e2e through the REAL binary (apps/cli/tests/unsupported_path.rs `http_url_opens_over_a_real_loopback_socket`, exit 0) + audit/final/CONTRADICTIONS.md C-008 (W20-A02 executed: streaming --lib 212 passed, 0 failed)"
+notes = "6.A1: ureq or reqwest per ADR-011; all network responses are untrusted input (MP §12); mock-server tests (redirect loops, timeouts, 416 range). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the shipped http(s) open path runs over this client (rg-verified: demux_host.rs `open_http_source` → SchemeRegistry::new → UreqClient) — the `no work yet` row with empty evidence hid the repo's core streaming transport (C-008). Status implemented (linux-executed loopback e2e + baseline; win/mac the same pure-Rust code per house convention); a real-egress TLS handshake round-trip stays [VERIFY] (network-tls-policy row)."
 
 [[feature]]
 id = "network-tls-policy"
@@ -1461,9 +1462,9 @@ description = "Bounded retry with backoff, resume-from-offset, generation-safe c
 priority = "P1"
 phase_target = 6
 inventory_ref = "docs/13-agent-wave-program.md#6.D"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "6.D1/6.D2 [PROPOSAL parameters]; buffering budget per product.toml limits."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/streaming/src/reconnect.rs (`RetryPolicy`/`RetryFetch` — bounded retry with backoff, resume-from-offset, generation-safe cancellation; 1560 lines) + crates/streaming/src/buffer.rs (`BufferModel`/`BufferLevel`/`BufferSignal` — the adaptive-buffer signals; 827 lines) + the host adoption point `SchemeRegistry::with_retrying_fetch` (crates/streaming/src/schemes.rs — every open_http fetch of the retrying registry retries retryable transport weather under the policy); tests: 30 in-module (reconnect 20 + buffer 10) + audit/final/CONTRADICTIONS.md C-008 (streaming --lib 212 passed, 0 failed)"
+notes = "6.D1/6.D2 [PROPOSAL parameters]; buffering budget per product.toml limits. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the bounded reconnect/buffering library is real + tested (C-008); partial — the shipped open path constructs the PLAIN registry (SchemeRegistry::new, demux_host.rs), so no shipped host adopts the retrying fetch yet (rg-verified: with_retrying_fetch has zero non-test callers outside schemes.rs); the working subset is the library layer."
 
 [[feature]]
 id = "network-auth"
@@ -1473,9 +1474,9 @@ description = "HTTP basic/digest auth; OS keychain credential storage; redaction
 priority = "P1"
 phase_target = 6
 inventory_ref = "docs/13-agent-wave-program.md#6.E"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "6.E1; keychain policy + crate per OS [VERIFY]; no secrets in logs/errors (media-types policy doc 01 §2.5)."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/streaming/src/auth.rs (challenge-first HTTP Basic RFC 7617 + Digest MD5 RFC 7616, the `AuthFetch` compose wrapper, the `CredentialStore` seam + InMemoryCredentialStore, redaction-safe credential vocabulary; 1562 lines) + the challenge-surfacing half wired in the production transport (`UreqClient::fetch_with_challenge` — crates/streaming/src/client.rs: a final 401 is returned Ok with WWW-Authenticate intact so the auth layer can answer); tests: 21 over real sockets (auth.rs 11 in-module + crates/streaming/tests/auth_e2e.rs 8 + auth_scheme_gate.rs 2)"
+notes = "6.E1; keychain policy + crate per OS [VERIFY]; no secrets in logs/errors (media-types policy doc 01 §2.5). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the auth library is real + tested over real sockets (C-008) and the transport's challenge-surfacing half ships in the ureq client; partial — no shipped open path constructs `AuthFetch` (rg-verified: zero non-test callers), the store is the InMemory seam (no OS keychain), and SHA-256 digest challenges are a typed refusal."
 
 [[feature]]
 id = "network-remote-playlists"
@@ -1485,9 +1486,9 @@ description = "Remote playlist loading, relative-URI resolution, HTML directory-
 priority = "P2"
 phase_target = 6
 inventory_ref = "docs/13-agent-wave-program.md#6.E"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "6.E2; HTML listing parse = [PROPOSAL decision]; icecast/shoutcast metadata out of v1."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/streaming/src/remote_playlist.rs (`open_remote_playlist` + `RemotePlaylist`/`RemoteEntry` — remote playlist fetch over the HttpFetch port: relative-URI resolution against the resolution base, userinfo accepted + stripped (never logged), HTML directory-listing masquerades refused typed; 500 lines; compose-under guidance for AuthFetch/RetryFetch) + tests: 9 in-module + audit/final/CONTRADICTIONS.md C-008 (streaming --lib 212 passed, 0 failed)"
+notes = "6.E2; HTML listing parse = [PROPOSAL decision]; icecast/shoutcast metadata out of v1. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the remote-playlist loader is real + tested (C-008); partial — no shipped consumer constructs it (rg-verified: open_remote_playlist has zero non-test callers outside the crate; the open path opens media sources, not remote playlists); HTML directory-listing parse is the typed refusal (the [PROPOSAL] decision refused for now); icecast metadata stays out of v1."
 
 # =============================================================================
 # category: playback-op — 13 rows
@@ -1515,8 +1516,8 @@ priority = "P0"
 phase_target = 3
 inventory_ref = "inventory/options-linux.json#key-jump-extrashort"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/playback-engine/src/seek.rs (SeekTarget + seek planning) + crates/playback-engine/src/session.rs (pub seek); jump scalars seeded in keymaps/default.toml (3/10/60/300 s); Ctrl+T dialog ui/src/screens/player/dialogs/GotoTimeDialog.tsx"
-notes = "3.A seek-and-cancellation; jump-size scalars seeded 3/10/60/300 s (keymaps/default.toml); Ctrl+T dialog; seek-step options family. Backfill (issue #20): engine seek + Go-to-Time dialog live (Linux-only evidence, CI 3-OS pending)."
+evidence = "code: crates/demux/src/mp4/mod.rs (`Mp4Demuxer::reanchor` on the existing seek()/index machinery, FX5-A01, engine-level demuxer tests in crates/demux) + apps/cli/tests/fx5_seek_mp4.rs (FX5-A04 CLI-level acceptance: seek 1s on MP4 -> TimingSeekCompleted, position ~1.0 s, playback continues to end); closure record of the prior executed refusal: audit/runs/W20-A05.log.md 5 + audit/verify/W20-A02-reverification.md F-1/F-2 + audit/final/CONTRADICTIONS.md C-003 (closed from the code side 2026-11-26 — F0.3/F0.6 closed the reporting side)"
+notes = "2026-11-24 devil-audit downgrade (C-003, the seek triple-lie): in-session seek is not implemented (reanchor pending) — every in-session MP4 seek returns plugin.demux.reanchor.unsupported (Mp4Demuxer implements no reanchor; the trait default refuses; executed W20-A05 F-001: all seek forms 90s/1s/50%/+10s/-1m fail identically, position stays 0). WAV seek completes (the executed reference — TimingSeekCompleted; W20-A05), and avi/ogg/mkv/ivf/adts/aiff/ps carry reanchor implementations (W20-A02 F-1); MP4/other containers pending until the real reanchor lands (FIX-PLAN F1.3 — WAV is the reference implementation of the contract). The prior implemented x3 row had no container-reanchor evidence: the engine seek flow, Go-to-Time dialog and --start-time open-seek exist (W20-A05: --start-time 2s lands at 2.000000 s), but the in-session entry the engine actually calls is the unimplemented reanchor. Jump-size scalars seeded 3/10/60/300 s (keymaps/default.toml); Ctrl+T dialog; seek-step options family. 2026-11-26 refresh (Devil-Fix wave FX5, F1.3 landed; docs pass FX5-A06): `Mp4Demuxer::reanchor` is implemented on the existing seek()/index machinery (FX5-A01, engine-level demuxer tests) and the CLI-level acceptance is pinned by `apps/cli/tests/fx5_seek_mp4.rs` (FX5-A04: seek 1s on MP4 -> `TimingSeekCompleted`, position ~1.0 s, playback continues to end) — in-session seek is implemented for the shipped CLI host (platform-independent pure-Rust code, evidence Linux-only per house convention), and the C-003 triple-lie closes from the code side. The desktop/tauri GUI seek lanes are pending verification, and an in-session seek in a Windows release smoke is the owed run [VERIFY] (mirrors the audio audibility guard). WAV/AVI seek already real (unchanged); every other container's seek truth unchanged — ts refuses typed (`SeekSupport::None`), es annexb refuses, fragmented-MP4 sidx-based seek stays unclaimed; each row rides its own record."
 
 [[feature]]
 id = "playback-rate"
@@ -1538,9 +1539,9 @@ description = "Next-frame (VLC e) plus design-new previous-frame (, / .)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s5.2"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "partial" }
-evidence = "crates/playback-engine/src/frame_step.rs (FrameStepPlan/plan_frame_step + tests); commands catalog playback.step-frame (next/previous) pre-existed; keymaps/default.toml frame-next '.'/frame-prev ',' pre-existed; ui demo-transport step-frame handler pre-existed"
-notes = "C-08: design adds frame-prev = parity GAIN vs VLC; doc 05 §2.4 models Previous. Engine seam landed: auto-pause flag + signed one-frame Relative SeekTarget, 24 fps fallback [PROPOSAL] until Track carries a frame rate; decode-exact landing (keyframe-safe reanchor) is the honest v0 limit."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: crates/playback-engine/src/frame_step.rs (`FrameStepPlan`/`plan_frame_step` — the auto-pause flag + signed one-frame Relative SeekTarget seam, + tests) + the SERVED host lane (FX10-A05/A08, rg-verified 2026-11-30): apps/cli/src/playback_lane.rs `playback_step_frame` (auto-pause first, the real frame period from TrackFact.frame_ns with the 24 fps fallback, the wire Relative seek through dispatch_seek) — playback.step-frame wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51) + keymap seeds frame-next '.'/frame-prev ',' (keymaps/default.toml); executed: apps/cli/tests/fx10_a05_playback_verbs.rs (fx10_a05_step_frame_auto_pauses_and_parks_at_the_keyframe_safe_landing + fx10_a05_step_frame_moves_one_frame_period_on_a_fine_keyframe_grid + fx10_a05_machine_mode_verbs_answer_accepted_and_stream_their_events — the real binary, both directions, the previous-frame period negated)"
+notes = "C-08: design adds frame-prev = parity GAIN vs VLC; doc 05 §2.4 models Previous. Engine seam landed: auto-pause flag + signed one-frame Relative SeekTarget, 24 fps fallback [PROPOSAL] until Track carries a frame rate; decode-exact landing (keyframe-safe reanchor) is the honest v0 limit. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the engine planning seam + the catalog verb + the keymap seeds are the landed subset; NO shipped surface serves frame-step (status-truth: playback.step-frame wired=false — the typed refusal; the ui demo-transport step-frame handler is the browser dev-shell simulation, not the command layer) and the web cell had nothing — demoted web to not_started. Status partial = the engine-planning library subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX8-era cause (status-truth wired=false — NO shipped surface serves frame-step; the demo-transport handler a dev-shell simulation) is CURED: the verb is served (SERVED dispatch.rs:51, wired=true) and linux-executed in machine mode. Delimits recorded: the landing is keyframe-safe per the reanchor contract (the seek terminal parks at/below the one-frame target on sparse-GOP fixtures, exact on all-sync grids; the MP4 harvest's VFR rule sets frame_ns None so the 24 fps fallback plans those steps); the wire's ms granularity quantizes the frame period (≤500 ns); the ,/. GUI hotkey seeds stay seed-only (the standing desktop-tauri compile limitation). Status partial → implemented: the claimed next+previous frame-step surface is served and executed."
 
 [[feature]]
 id = "playback-track-switch"
@@ -1551,8 +1552,8 @@ priority = "P0"
 phase_target = 3
 inventory_ref = "inventory/options-linux.json#audio-track"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "crates/playback-engine/src/tracks.rs (track model + switch semantics); cycles seeded in keymaps/default.toml (b/v/Alt+V recipes over tracks.list → tracks.set-*)"
-notes = "tracks.set-*/list commands; b/v/Alt+v/Shift+v hotkeys; dynamic menus from real track lists. Backfill (issue #20): engine track model live; dynamic Audio/Subtitle menus still absent (menu-audio/menu-subtitle rows)."
+evidence = "crates/playback-engine/src/tracks.rs (track model + switch semantics); cycles seeded in keymaps/default.toml (b/v/Alt+V recipes over tracks.list → tracks.set-*) + the SERVED A/V lanes (FX10-A05/A08, rg-verified 2026-11-30): apps/cli/src/playback_lane.rs tracks_set_video_track / tracks_set_audio_track (the seven-step SelectVideo/SelectAudio switch flows with the engine's typed TrackNotFound; tracks.set-video-track/set-audio-track wired=true — docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51) joining the FX9-served tracks.set-subtitle-track; executed: apps/cli/tests/fx10_a05_playback_verbs.rs (fx10_a05_track_selection_switches_through_the_real_engine_flow — the real mkv multitrack switch incl. the video deselect/disable + the typed TrackNotFound for bogus ids, and fx10_a05_machine_mode_verbs_answer_accepted_and_stream_their_events)"
+notes = "tracks.set-*/list commands; b/v/Alt+v/Shift+v hotkeys; dynamic menus from real track lists. Backfill (issue #20): engine track model live; dynamic Audio/Subtitle menus still absent (menu-audio/menu-subtitle rows). 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 §3 note's cure condition is met — all three track-select kinds serve (subtitle FX9, A/V FX10-A05, registrar arms FX10-A08; SERVED dispatch.rs:51, wired=true in status-truth) and the A/V switch runs the real engine flow (select, deselect/disable, typed not-found). Delimits: the b/v cycles stay keymap recipes (seed-only in the GUI — the standing desktop-tauri limitation); the drain-side tracks.list flag mirror exists for the subtitle kind alone (FX10-A05's recorded follow-up). Status stays implemented."
 
 [[feature]]
 id = "playback-av-sync"
@@ -1574,9 +1575,9 @@ description = "Chapter next/prev (containers); title/program-SID navigation (dis
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-linux.json#key-chapter-next"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "partial" }
-evidence = "crates/playback-engine/src/chapters.rs (chapter_at/next_chapter/previous_chapter/chapter_target + tests); catalog media.get-chapters/media.set-chapter + MKV ChapterList (crates/demux/src/mkv/chapters.rs, wave-5 merge 2d0941e) + demo-transport handlers pre-existed"
-notes = "Chapters in v1 (MKV/MP4 chapter refs 5.C1/5.D2); titles/program SIDs feature-gated (ui-inventory Q6: no v1 commands). Engine resolution helpers landed (restart-then-rewind prev [PROPOSAL] 10 s threshold); session-side chapter source + UI chapter display still open."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/playback-engine/src/chapters.rs (chapter_at/next_chapter/previous_chapter/chapter_target + tests) + the MKV ChapterList parse (crates/demux/src/mkv/chapters.rs) + the chapter HARVEST (FX10-A02, rg-verified 2026-11-30): apps/cli/src/demux_host.rs facts.chapters — the MP4/MKV harvests flow through ONE shared wire conversion, the other nine families answer the honest empty list + the SERVED verbs (FX10-A04/A08): apps/cli/src/media_lane.rs media_get_chapters/media_set_chapter (:111/:136 — set-chapter resolves via playback_engine::chapter_target to the absolute ns, handed to the existing dispatch_seek; not-found typed) + the argv seek chapter N grammar (apps/cli/src/host.rs:1186-1212 the Chapter arm) + the UI surface: ControlBar's chapters tab (ui/src/screens/player/controls/ControlBar.tsx; ui/src/screens/player/layout.ts has-chapters token) — media.get-chapters/set-chapter wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51); executed: apps/cli/tests/fx10_a02_chapter_harvest.rs (fx10_a02_mp4_chapters_fixture_flows_three_titled_chapters_in_movie_order + fx10_a02_chapterless_fixtures_answer_no_chapters + fx10_a02_mkv_crafted_chapters_flow_through_the_real_open_path) + apps/cli/tests/fx10_a04_media_navigation_verbs.rs (fx10_a04_get_chapters_answers_the_three_titled_chapters + fx10_a04_get_chapters_on_a_chapterless_media_answers_the_honest_empty_list + fx10_a04_set_chapter_seeks_with_the_completed_terminal_at_the_chapter_start + fx10_a04_set_chapter_composes_the_seek_and_refuses_not_found_typed + fx10_a04_machine_mode_media_navigation_verbs_answer_payloads)"
+notes = "Chapters in v1 (MKV/MP4 chapter refs 5.C1/5.D2); titles/program SIDs feature-gated (ui-inventory Q6: no v1 commands). Engine resolution helpers landed (restart-then-rewind prev [PROPOSAL] 10 s threshold); session-side chapter source + UI chapter display still open. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the engine library + the MKV chapter parse + the ControlBar chapters tab are the landed subset; the chapter verbs are refused by every shipped host (status-truth wired=false — the CLI reports chapters:[]), the demo-transport handlers are the dev-shell simulation, and the web cell had nothing — demoted web to not_started. Status partial = the library + tab subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX8-era cause is CURED — the chapter verbs are served (SERVED dispatch.rs:51, wired=true), the harvest is real (MP4/MKV chapters flow; the CLI answers the three titled rows through media.get-chapters in machine mode, zero unsupported-for-host), and set-chapter rides the real seek lane with the completed terminal. Delimits: chapter next/prev one-shot verbs do not exist (set-chapter by index + the argv seek chapter N grammar compose them; the engine's next_chapter/previous_chapter helpers stay exported with no host caller — rg-verified); title/program-SID navigation stays disc/DVB-gated (Q6). Status stays partial = the served harvest + get/set-chapter subset."
 
 [[feature]]
 id = "playback-bookmarks"
@@ -1586,9 +1587,9 @@ description = "Named time positions: create/delete/clear, set+play slots 1–10"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-linux.json#bookmarks"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "partial" }
-evidence = "crates/playback-engine/src/bookmarks.rs (BookmarkList add/remove/seek_target/clear + tests); commands catalog media.get-bookmarks/media.add-bookmark/media.remove-bookmark (class S, wire round-trip pinned in command.rs tests + catalog_shape.rs); ui BookmarksDialog.tsx (ui-dialog-bookmarks) + BookmarksDialog.test.tsx; demo-transport bookmark handlers + demo-bookmarks.test.ts; keymap Ctrl+B (DIALOG_KEYMAP seed + keymap.test.ts)"
-notes = "Ctrl+B dialog + 20 hotkeys (Ctrl+F1–F10 / F1–F10). Dialog + engine list semantics landed (create/jump/delete, per-media reset, no id reuse); the set-bookmark-N/play-bookmark-N slot hotkeys (1–10) are the open remainder — they need the keymap row family, not just the dialog."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/playback-engine/src/bookmarks.rs (`BookmarkList` add/remove/seek_target/clear + tests) + the UI dialog + keymap (ui/src/screens/player/dialogs/BookmarksDialog.tsx + .test.tsx; Ctrl+B keymaps/default.toml — jump dispatches through playback.seek, the ui-dialog-bookmarks row) + the SERVED verbs (FX10-A04/A08, rg-verified 2026-11-30): apps/cli/src/media_lane.rs media_get_bookmarks/media_add_bookmark/media_remove_bookmark (:173/:190/:214 — add answers the created BookmarkAdded row with the assigned id; remove answers the UPDATED list; negative time typed InvalidArgument; the per-media lifetime resets at session close through the host's media lane) — media.get/add/remove-bookmark wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51); executed: apps/cli/tests/fx10_a04_media_navigation_verbs.rs (fx10_a04_bookmark_crud_reads_back_ids_and_the_updated_list + fx10_a04_bookmark_lifetime_resets_on_close_and_reopen + fx10_a04_media_navigation_verbs_without_a_session_refuse_not_ready + fx10_a04_machine_mode_media_navigation_verbs_answer_payloads — the real binary, bookmark-added/bookmarks wire kinds, zero unsupported-for-host)"
+notes = "Ctrl+B dialog + 20 hotkeys (Ctrl+F1–F10 / F1–F10). Dialog + engine list semantics landed (create/jump/delete, per-media reset, no id reuse); the set-bookmark-N/play-bookmark-N slot hotkeys (1–10) are the open remainder — they need the keymap row family, not just the dialog. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the engine list semantics + the dialog + the Ctrl+B jump are the landed subset; the media.*-bookmark verbs are refused by every shipped host (status-truth wired=false — jump-only via seek), the only live create/delete handler set is the demo-transport dev-shell simulation, and the web cell had nothing — demoted web to not_started. Status partial = the list + jump subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX8-era cause is CURED — the bookmark verbs are served (SERVED dispatch.rs:51, wired=true) and the CRUD is linux-executed in machine mode (ids creation-ordered from 1, the updated-list remove answer, the typed not-found/invalid-argument refusals, the per-media lifetime reset). Delimits: the set/play-bookmark-N slot hotkeys (1–10) remain the open remainder (the hotkey-bookmarks row's family); a served clear verb does not exist (the per-media reset at close is the lifecycle — remove serves the row-by-row half). Status stays partial = the served CRUD + dialog subset."
 
 [[feature]]
 id = "playback-snapshot"
@@ -1598,9 +1599,9 @@ description = "Capture current frame to PNG (path/prefix/format configurable)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-linux.json#snapshot-path"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "partial" }
-evidence = "crates/playback-engine/src/snapshot.rs (SnapshotFormat/SnapshotConfig::plan + tests — snapshot-path/prefix/format family, VLC vlcsnap- prefix, 6-digit counter naming [PROPOSAL: counter over modern wall-clock filename]); commands catalog video.take-screenshot (class A, pre-existed)"
-notes = "Shift+S; Snapshot subsection (7 options) maps to recording.dir/format analog; no dialog (immediate). [PROPOSAL] structural gap, honest: the video-engine sink hands frames to the platform surface with no pixel-readback seam — capture wiring is renderer/video-engine-owned work; the pure planning seam (path derivation + format validation + typed refusals) landed so the readback lands onto a tested plan; wire v1 encodes PNG only (jpg/tiff parse, refused typed)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: crates/playback-engine/src/snapshot.rs (`SnapshotFormat`/`SnapshotConfig::plan` — path derivation + format validation + typed refusals, + tests; wire-v1 PNG only, jpg/tiff parse + refuse) + the renderer screenshot plumbing (crates/renderer-wgpu/src/screenshot.rs — the byte-stable stored-deflate encoder) + the SERVED capture lane (FX10-A05/A08, rg-verified 2026-11-30): apps/cli/src/playback_lane.rs `video_take_screenshot` (:207 — the session/video-limb gates, the explicit path or the video.screenshot-dir setting (typed refusal when unset), the bounded wait for a presented frame, `screenshot_png()` through the renderer readback seam, the IHDR extent readback, std::fs::write, and the completion — the video.screenshot-saved event pushed through record_wire_event, playback_lane.rs:282) — video.take-screenshot wired=true (docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51) + the settings keys (schemas/settings.toml video.screenshot-dir :1497 / video.screenshot-template :1509, FX10-A06); executed: apps/cli/tests/fx10_a05_playback_verbs.rs (fx10_a05_take_screenshot_writes_the_png_and_records_the_event — the PNG signature bytes, the IHDR dims == the fixture's coded 128x96, exactly one video.screenshot-saved event with the same path/width/height + fx10_a05_take_screenshot_without_a_video_limb_refuses + fx10_a05_take_screenshot_without_a_path_refuses_when_the_dir_is_unset + fx10_a05_machine_mode_verbs_answer_accepted_and_stream_their_events — the NDJSON event with width 128/height 96)"
+notes = "Shift+S; Snapshot subsection (7 options) maps to recording.dir/format analog; no dialog (immediate). [PROPOSAL] structural gap, honest: the video-engine sink hands frames to the platform surface with no pixel-readback seam — capture wiring is renderer/video-engine-owned work; the pure planning seam (path derivation + format validation + typed refusals) landed so the readback lands onto a tested plan; wire v1 encodes PNG only (jpg/tiff parse, refused typed). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the pure planning seam + the renderer screenshot module are the landed subset; NO capture path exists anywhere (the [PROPOSAL] structural gap above, unchanged), the verb is refused by every shipped host (status-truth wired=false), and the web cell had nothing — demoted web to not_started. Status partial = the planning/validation subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX8-era cause is DOUBLY CURED — the [PROPOSAL] no-pixel-readback-seam claim is disproven at the renderer readback seam AND the written file (FX10-A05): the verb serves (SERVED dispatch.rs:51, wired=true), a real PNG lands (128x96 from the fixture's coded extent, never a second geometry source), and the completion event rides the wire stream in machine mode. Delimits: wire v1 encodes PNG only (jpg/tiff parse + refuse typed — the row's own v0 scope); the Shift+S GUI hotkey seed stays seed-only (the standing desktop-tauri compile limitation). The events_contract.rs:1681 #[ignore] gap marker's wording (video.screenshot-saved not wired — the sink seam never writes files) is now STALE for the host half (the verb serves, the file lands, the event rides the wire) while the ENGINE-side emission of the same event id remains handoff H-5's engine half — recorded here as a standing tension (a doc note only; NEVER a .rs edit — a future code wave's item). Status partial → implemented: the claimed PNG capture surface is served and executed."
 
 [[feature]]
 id = "playback-fullscreen"
@@ -1665,7 +1666,7 @@ phase_target = 2
 inventory_ref = "inventory/options-linux.json#volume-step"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
 evidence = "crates/audio-engine/src/effects.rs (EffectChain v0 + Gain/Mute AudioEffect stages, commit 8bd13ed; ui settings area volume slider + mute switch live via audio.set-volume/audio.set-mute + audio.get-volume hydrate, commit 0a8e70d; effects tests 86/0 in crate)"
-notes = "2.C3 audio path v0 (volume, channel map, straight mix); Ctrl+↑/↓/m design overrides (C-02); --volume-step/--gain options. Partial: engine Gain/Mute stages + live settings controls shipped; --gain/--volume-step CLI options and per-track gain still pending."
+notes = "2.C3 audio path v0 (volume, channel map, straight mix); Ctrl+↑/↓/m design overrides (C-02); --volume-step/--gain options. Partial: engine Gain/Mute stages + live settings controls shipped; --gain/--volume-step CLI options and per-track gain still pending. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep; dated note ONLY, NO status change): the ENGINE-side persistence keys landed (FX10-A06): schemas/settings.toml:1419-1517 — this row's keys audio.balance (:1472, the pan knob's ±1.0 typed range) and audio.mute (:1485, the Mute stage's false) on the engine screen's internal section (ui = false, advanced), CLI flags --audio-balance/--audio-mute, the generated artifacts hand-applied byte-exact (schemas/generated/settings.d.ts — 129 entries across 11 screen(s)); the settings drift gate green (cargo xtask schema-gen --check, centrally verified 2026-11-29). The UI persistence half of F3.2 stays deferred (desktop-tauri does not compile in this sandbox — the standing limitation; FIX-PLAN §5 F3.2's unscheduled half)."
 
 [[feature]]
 id = "afeat-equalizer"
@@ -1678,7 +1679,7 @@ vlc_modules = ["equalizer"]
 inventory_ref = "inventory/options-summary.md#s5"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
 evidence = "crates/audio-engine/src/effects/eq.rs (Eq3Band: RBJ-cookbook low shelf 250 Hz + mid peak 1 kHz + high shelf 4 kHz + preamp as an AudioEffect; bit-exact 0 dB identity; known-signal tests incl. analytic |H| shelf/peak gains, commit 70b4276; 86/0 crate tests; ui pending sliders awaiting audio.set-eq)"
-notes = "Design panels exist (Audio - Equalizer.svg, EQ presets.svg); self-build biquad S, zero new deps; VLC defaults binary-corroborated; [doc 13 FILTER CARD GAP — no engine filter-implementation card, escalated feasibility subsystems §4.1]. Partial: engine core is 3-band fixed-corner, NOT VLC's 10-band — band-count/corner generalization, 18 presets, 2-pass, and the audio.set-eq catalog command (D-012) pending; UI sliders render inert-with-reason until that command lands."
+notes = "Design panels exist (Audio - Equalizer.svg, EQ presets.svg); self-build biquad S, zero new deps; VLC defaults binary-corroborated; [doc 13 FILTER CARD GAP — no engine filter-implementation card, escalated feasibility subsystems §4.1]. Partial: engine core is 3-band fixed-corner, NOT VLC's 10-band — band-count/corner generalization, 18 presets, 2-pass, and the audio.set-eq catalog command (D-012) pending; UI sliders render inert-with-reason until that command lands. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep; dated note ONLY, NO status change): the ENGINE-side persistence keys landed (FX10-A06): schemas/settings.toml:1419-1517 — this row's keys audio.eq-low/eq-mid/eq-high/eq-preamp (:1420/:1433/:1446/:1459 — the Eq3Band's 250 Hz / 1 kHz / 4 kHz shelf/peak corners + the unity preamp trim, each ±40 dB typed) on the engine screen's internal section, CLI flags --audio-eq-*; the drift-tie regression green (FX10-R11's oracle). The 10-band generalization, presets, 2-pass and audio.set-eq (D-012) remain pending; the UI persistence half of F3.2 stays deferred (the standing desktop-tauri compile limitation)."
 
 [[feature]]
 id = "afeat-compressor"
@@ -1727,9 +1728,9 @@ description = "Bounded audio resampling and channel-map conversion between decod
 priority = "P1"
 phase_target = 3
 inventory_ref = "inventory/modules-summary.md#s5"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "3.B1; VLC speex_resampler/soxr pure-Rust analog decisions pending Phase 3; stereo-mode remap (Stereo/Left/Right/Reverse) later (see afeat-stereo-mode)."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/audio-engine/src/resample.rs (`RateResampler`, FX3-A04 — real track-rate resampling: linear kernel, exact i128 cursor, bit-exact passthrough at equal rates; 10 pinned tests crates/audio-engine/tests/fx3_a04_rate_resampler.rs) seam-wired in the shipped CLI session constructor (apps/cli/src/pipeline_host.rs `open_audio_session_for`, FX4-A01 — constructed exactly when track rate ≠ sink rate and the output clock runs over the sink's counter; pinned by apps/cli/tests/fx4_a01_backend_route.rs `fx4_a01_rate_mismatch_resampler_wires_the_output_clock`)"
+notes = "3.B1; VLC speex_resampler/soxr pure-Rust analog decisions pending Phase 3; stereo-mode remap (Stereo/Left/Right/Reverse) later (see afeat-stereo-mode). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): `RateResampler` landed (FX3-A04) and is seam-wired in the shipped CLI's session constructor (FX4-A01), but no shipped surface drives a rate mismatch yet — the host opens the sink at the track rate (REALITY-RESCORE §2's honest-partial verdict, now stated in the row). Status partial = the library + seam subset; channel-map conversion still not started (afeat-stereo-mode)."
 
 [[feature]]
 id = "afeat-stereo-mode"
@@ -1940,9 +1941,9 @@ description = "Queue with reorder, drag-and-drop, play-next/play-later, remove, 
 priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "4.D1; design playlist Details/Select Files flows; playlist.* command catalog (doc 05 §2.9)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: apps/cli/src/queue.rs (:84-330 — `QueueItem`/`QueueModel`: one-based never-reused ids, enqueue/enqueue-many, remove (the playing item advances to the insertion-order successor), move_item, clear, set_shuffle/set_repeat, play_item, advance/step/previous, the repeat-one and shuffle-walk semantics) + the 13 SERVED playlist verbs driving it (SERVED apps/cli/src/dispatch.rs:51 — all 13 wired=true in docs/generated/status-truth.toml; catalog_commands_wired = 47) + the host lane (apps/cli/src/host.rs:218 the queue field; the Ended-edge auto-advance host.rs:224-227 + FX10-A03's open_queue_item lifecycle) + the UI queue surface (ui/src/screens/playlist/PlaylistPanel.tsx — drag-handle rows, the dragToMoveIndex reorder dispatching playlist.move, play-next/play-later as playlist.move compositions, remove/clear/prev/next buttons); executed: apps/cli/tests/fx10_a01_queue_model.rs (the 17-test suite) + apps/cli/tests/fx10_a03_playlist_host_verbs.rs (fx10_a03_enqueue_and_mode_read_backs_without_a_session + fx10_a03_play_item_lifecycle_across_two_items + fx10_a03_auto_advance_at_the_ended_edge + fx10_a03_remove_the_playing_item_advances_to_the_successor + fx10_a03_prev_skip_and_their_boundaries + fx10_a03_clear_empties_the_queue_and_the_ended_edge_stops + fx10_a03_machine_mode_playlist_chain)"
+notes = "4.D1; design playlist Details/Select Files flows; playlist.* command catalog (doc 05 §2.9). 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the not_started ×4 claim is cured — the queue model (FX10-A01), its 13 served verbs (FX10-A03/A08), the Ended-edge auto-advance and the playlist-file open lane are in-tree and linux-executed; the panel's drag reorder and play-next/play-later ride the served playlist.move. Win/mac cells: the same pure-Rust code, linux-executed evidence per house convention (CI 3-OS pending — the REALITY-SCORE R7 cells-as-notes reading, one verdict per row). Delimits recorded: the enqueue-many empty-list invalid-argument refusal, the remove-the-playing-item succession rule and the failed-open marker rollback are the lane's documented honesty decisions (FX10-A03's report). Status not_started → implemented ×3; web stays its own lane."
 
 [[feature]]
 id = "plfeat-repeat-loop-shuffle"
@@ -1952,9 +1953,9 @@ description = "Repeat-one, repeat-all (loop), shuffle toggles"
 priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/options-linux.json#random"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "--loop/--repeat/--random options; r/l hotkeys; C-04: repeat-cycle key unbound by design (button instead); Q2 toggle-arg shape open."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: apps/cli/src/queue.rs `QueueModel::set_shuffle` (:195) / `set_repeat` (:206, RepeatMode off/one/all) + the advance semantics (repeat-one returns the same item under both flags; the shuffle permutation walk then its wrap) + the SERVED verbs playlist.set-shuffle / playlist.set-repeat (SERVED apps/cli/src/dispatch.rs:51; wired=true in docs/generated/status-truth.toml; catalog_commands_wired = 47) + the UI toggles (ui/src/screens/player/PlayerScreen.tsx the canvas Playback ▸ shuffle checkbox + the repeat off/all/one radio rows; ui/src/screens/playlist/PlaylistPanel.tsx the shuffle/repeat buttons — engine-reported state consumed) + the settings seeds (schemas/settings.toml playback.shuffle :770 / playback.repeat-mode :758 — the --playback-shuffle / --playback-repeat-mode CLI flags; the runtime toggles ride the served verbs; rg-verified 2026-11-30: NO argv --shuffle/--repeat exists in apps/cli/src); executed: apps/cli/tests/fx10_a01_queue_model.rs (fx10_a01_advance_repeat_one_returns_same_item_both_flags + fx10_a01_advance_off_shuffle_walks_permutation_then_none + fx10_a01_advance_all_shuffle_wraps_same_permutation_twice + fx10_a01_advance_all_insertion_order_wraps) + fx10_a03_machine_mode_playlist_chain"
+notes = "--loop/--repeat/--random options; r/l hotkeys; C-04: repeat-cycle key unbound by design (button instead); Q2 toggle-arg shape open. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the not_started ×4 claim is cured — the modes live in the served QueueModel (FX10-A01), the two toggle verbs serve (FX10-A03/A08), the UI checkboxes dispatch them, and the repeat/shuffle walk semantics are linux-executed (fx10_a01 + machine mode). Win/mac cells: the same pure-Rust code, linux-executed evidence per house convention (CI 3-OS pending — the REALITY-SCORE R7 cells-as-notes reading). The r/l GUI hotkey seeds stay seed-only (the standing desktop-tauri limitation). Status not_started → implemented ×3; web stays its own lane."
 
 [[feature]]
 id = "plfeat-save-load"
@@ -1965,9 +1966,9 @@ priority = "P1"
 phase_target = 5
 vlc_modules = ["export"]
 inventory_ref = "inventory/formats.json#xspf"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "4 playlist-export registrations in census; design new playlist/save flows; M3U v0 write in 4.D1."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: apps/cli/src/host.rs `playlist_save` (:2278 — m3u8/m3u through playlists::write (the crate's own canonical writer, round-tripped in-test through a real playlist.load), json through the existing serde_json dep as the catalog's own wire items; the XSPF arm answers the typed Unsupported refusal — no XSPF writer exists anywhere in the tree, the FX10-A03 do-not-fabricate decision) + `playlist.load` through apps/cli/src/playlist_files.rs (m3u/pls/xspf parse into the host QueueModel; CUE refused typed) — playlist.save/load wired=true (SERVED apps/cli/src/dispatch.rs:51; docs/generated/status-truth.toml [summary] catalog_commands_wired = 47); executed: apps/cli/tests/fx10_a03_playlist_host_verbs.rs (fx10_a03_save_m3u8_and_json_with_the_xspf_refusal + fx10_a03_load_appends_or_replaces) + apps/cli/tests/fx10_a09_playlist_file_load.rs (fx10_a09_machine_mode_open_loads_the_crafted_m3u_into_the_queue + fx10_a09_machine_mode_playlist_load_answers_the_typed_refusals)"
+notes = "4 playlist-export registrations in census; design new playlist/save flows; M3U v0 write in 4.D1. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the not_started ×4 claim is cured — save and load both serve (FX10-A03; the verbs wired=true) and are linux-executed. Honest delimit, the anti-inflation reading: SAVE = m3u8/m3u + json (a serialization, not a loadable format — the asymmetry is recorded in the handler docs) with the XSPF write half REFUSING typed (no writer exists — plfmt-xspf's own honest-partial); LOAD = m3u/pls/xspf real (CUE refused typed — the Phase-4 music-file lane); HTML export not claimed (VLC-only parenthetical). Status not_started → partial = the served save(m3u/m3u8)/load subset; the XSPF save refusal keeps the row honestly partial. Win/mac cells: the same pure-Rust code, linux-executed evidence per house convention (CI 3-OS pending)."
 
 [[feature]]
 id = "plfeat-sort-search"
@@ -2013,9 +2014,9 @@ description = "Autoplay/autostart, play-and-exit/-stop/-pause, cork, one-instanc
 priority = "P2"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Playlist-category options cluster; one-instance = desktop-shell concern (Tauri single-instance)."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: apps/cli/src/run.rs (`--start-paused` harvested + wired through parse::open_command into the open path) + the regression pin apps/cli/tests/session_script.rs `start_paused_opens_then_pauses` (the open settles then pauses from Playing) + the orchestrator baseline (audit/runs/baseline/cargo-test-workspace.txt, the session_script lane green, 2026-11-23)"
+notes = "Playlist-category options cluster; one-instance = desktop-shell concern (Tauri single-instance). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): `--start-paused` is shipped + tested (one of the row's queue-behavior family — the play-and-pause half); autoplay/one-instance/cork/play-and-exit/-stop remain open. Status partial = the start-paused subset."
 
 [[feature]]
 id = "plfeat-service-discovery-panel"
@@ -2103,9 +2104,9 @@ description = "Video settings area (display, deinterlace default, snapshot)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "ui/src/screens/settings/areas/video.tsx (+ video.test.tsx) — component exists but is NOT registered in SETTINGS_AREA_IDS/SETTINGS_SCREENS (ui/src/screens/settings/areas/index.tsx)"
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). Backfill (issue #20) partial: video settings area component written + tested but unregistered — unreachable from the settings shell until the registry merge lands."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/video.tsx + video.test.tsx + codecs.test.tsx (VideoAreaScreen — the generated frame sections + Reset picture + the codecs fold) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes video; SETTINGS_SCREENS.video = VideoAreaScreen; SETTINGS_AREA_TITLES.video registered in messages.ts, b19 merge)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the registry merge landed — video IS registered (the prior `component exists but is NOT registered in SETTINGS_AREA_IDS/SETTINGS_SCREENS` evidence was stale, C-014). Status implemented: the registered area screen renders + is vitest-pinned (video.test.tsx / codecs.test.tsx)."
 
 [[feature]]
 id = "config-area-audio"
@@ -2115,9 +2116,9 @@ description = "Audio settings area (device, exclusivity, volume steps)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "ui/src/screens/settings/areas/audio.tsx (+ audio.test.tsx, audio-fixtures.ts) — component exists but is NOT registered in SETTINGS_AREA_IDS/SETTINGS_SCREENS (ui/src/screens/settings/areas/index.tsx)"
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). Backfill (issue #20) partial: audio settings area component written + tested but unregistered (live audio fields currently ship via the effects area — ui-screen-av-tools)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/audio.tsx + audio.test.tsx + audio-fixtures.ts (AudioAreaScreen — the generated frame sections + the Output device row + the effects/EQ fold) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes audio; SETTINGS_SCREENS.audio = AudioAreaScreen; SETTINGS_AREA_TITLES.audio registered in messages.ts, b19 merge)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the registry merge landed — audio IS registered (the prior `NOT registered` evidence was stale, C-014). Status implemented: the registered area screen renders + is vitest-pinned (audio.test.tsx)."
 
 [[feature]]
 id = "config-area-subtitles"
@@ -2127,9 +2128,9 @@ description = "Subtitles/OSD settings area (font, scale, sync, color)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "ui/src/screens/settings/areas/subtitles.tsx (+ subtitles.test.tsx) — component exists but is NOT registered in SETTINGS_AREA_IDS/SETTINGS_SCREENS (ui/src/screens/settings/areas/index.tsx)"
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). Backfill (issue #20) partial: subtitles settings area component written + tested but unregistered."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/subtitles.tsx + subtitles.test.tsx (SubtitlesArea) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes subtitles; SETTINGS_SCREENS.subtitles = SubtitlesArea; SETTINGS_AREA_TITLES.subtitles registered in messages.ts, b19 merge)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the registry merge landed — subtitles IS registered (the prior `NOT registered` evidence was stale, C-014). Status implemented: the registered area screen renders + is vitest-pinned (subtitles.test.tsx)."
 
 [[feature]]
 id = "config-area-controls"
@@ -2139,9 +2140,9 @@ description = "Controls settings area (skip amounts 3/10/60/300s, wheel modes, s
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/controls.tsx + controls.test.tsx (the sibling ControlsArea — the Keyboard Shortcuts hand section + the SCHEMA Skip Amounts/Mouse sections via GENERATED_SCREENS.controls + Remotes) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes controls; SETTINGS_SCREENS.controls = ControlsArea)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the controls area is registered + tested in the 13-area registry (the prior not_started/evidence-empty row was the stale understatement, C-015). Status implemented: the registered area screen renders + is vitest-pinned (controls.test.tsx)."
 
 [[feature]]
 id = "config-area-library"
@@ -2151,9 +2152,9 @@ description = "Library settings area (watch folders, scan, ignore types)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "ui/src/screens/settings/areas/playlist-services.tsx (+ playlist-services.test.tsx) registered as the 'library' area in ui/src/screens/settings/areas/index.tsx (SETTINGS_AREA_IDS/SETTINGS_SCREENS)"
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). Backfill (issue #20): library area live under the playlist-services component."
+status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/library.tsx + library.test.tsx (LibraryArea — the §C9 frame rows render STAGED INERT: disabled, data-staged=schema-seed, the honest-empty pattern; no schemas/settings.toml [[setting]] keys exist behind any library row, and the retired playlist-services fold mounts inside and renders nothing — the seam) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes library; SETTINGS_SCREENS.library = LibraryArea)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): demoted implemented → not_started — the library area renders staged-inert seam rows only (no live setting behind any row; the playlist-services fold renders nothing; REALITY-SCORE row 153 FALSE-inflated). Same conservative class as config-area-extensions; re-raise only when the Lead seeds the library [[setting]] rows (the w26.i15 hand-off)."
 
 [[feature]]
 id = "config-area-network"
@@ -2187,9 +2188,9 @@ description = "Recording settings area (dir, format, include-subtitles)"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s5"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/settings/areas/recording.tsx + recording.test.tsx (the sibling RecordingArea — the Recording SCHEMA sections via GENERATED_SCREENS.recording (directory + format) + the Casting/Streaming-out hand sections) registered in the 13-area registry (ui/src/screens/settings/areas/index.tsx: SETTINGS_AREA_IDS includes recording; SETTINGS_SCREENS.recording = RecordingArea)"
+notes = "One row per design settings area (D-002's 13; doc 07 §5.4), NOT per option: 1476 options → ~50 schema keys → 13 areas (mapping table in options-summary §5). Generated screens detect schema drift (4.E1). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the recording area is registered + tested in the 13-area registry (the prior not_started/evidence-empty row was the stale understatement, C-015). Status implemented: the registered area screen renders + is vitest-pinned (recording.test.tsx)."
 
 [[feature]]
 id = "config-area-extensions"
@@ -2272,8 +2273,8 @@ priority = "P2"
 phase_target = 4
 inventory_ref = "inventory/options-summary.md#s1"
 status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
-evidence = "schemas/settings.toml (advanced = true flags on the rare-option set) + AdvancedArea registered as the 'advanced' area in ui/src/screens/settings/areas/index.tsx (ui/src/screens/settings/areas/advanced.tsx + advanced.test.tsx)"
-notes = "58.3% of VLC's option surface is advanced-folded (861/1476) — schema `advanced` field (doc 07 §5.2) reproduces a dominant VLC UX pattern. Backfill (issue #20): advanced flag + expert-mode area screen live."
+evidence = "schemas/settings.toml (32 advanced = true flags on the rare-option set) + the in-flow disclosure mechanism (ui/src/screens/settings/SettingsSections.tsx AdvancedDisclosure + ui/src/screens/settings/areas/shared.tsx partitionAdvanced/schemaSectionViews — advanced=true entries render behind each home screen's Advanced Options bar; per-area pins in areas.test.tsx / performance.test.tsx / updates-about.test.tsx) + the retired-slug redirect test (ui/src/screens/settings/areas/advanced.test.tsx — the b02 registry retired the advanced AREA; SETTINGS_AREA_REDIRECTS redirects /settings/advanced)"
+notes = "58.3% of VLC's option surface is advanced-folded (861/1476) — schema `advanced` field (doc 07 §5.2) reproduces a dominant VLC UX pattern. Backfill (issue #20): advanced flag + expert-mode area screen live. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the prior evidence cited the DELETED advanced.tsx as the registered area — a fabricated citation (REALITY-SCORE row 163, xtask R4 violation; the w26.b02 reshape retired the advanced AREA, component deleted w26.k13). The folding itself is implemented: 32 schema flags + the per-area in-flow AdvancedDisclosure (status unchanged); evidence corrected to the real mechanism."
 
 [[feature]]
 id = "config-defaults-source"
@@ -2359,7 +2360,7 @@ vlc_modules = ["alsa", "pulse", "adummy", "afile", "amem"]
 inventory_ref = "inventory/platform-synthesis.md"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
 evidence = "crates/audio-output/** (ADR-005 seam: AudioBackend trait + NullBackend + typed UnsupportedBackend stubs, AC suites sine_sink_hash/callback_budget/clock_truth); crates/audio-output/src/cpal.rs (AUDIO_ADR005_ADMITTED flip point + typed BackendNotAdmitted marker, the streaming TLS seam pattern); crates/audio-output/src/{pump,pattern}.rs + crates/audio-output/tests/pcm_pipeline.rs (wave-14 PCM pipeline proof: clock-synced bounded-queue pump, exact sine oracle, drop/backpressure policy); docs/dependencies/records/{cpal-0.18.2.md,audio-output-cpal.md}; docs/adr/ADR-005-audio-output.md (admission-spike outcome)"
-notes = "ADR-005 recommendation [PROPOSAL]: cpal conditional-E2 + pre-authorized direct adapters; first vertical runs dummy/null aout in CI, real sinks labeled; Linux purity hole: only pulseaudio-protocol is pure (R-29). Refreshed wave 14 (issue #1): status is partial-seam, not done — the L4 seam + null backend + PCM pipeline (pump/pattern/clock) are implemented and tested, cpal admission spike audited with real cargo-tree data (Linux alsa-sys, macOS coreaudio-sys+bindgen chain, Windows windows-0.54 graph; C-FFI unsafe counts; sandbox build failure exit 101), verdict UNCHANGED: cpal conditional-E2, NOT admitted (Lead-gated). Flips on the Lead's ADR-005 admission; no real-device evidence exists (typed marker refuses on every platform)."
+notes = "ADR-005 recommendation [PROPOSAL]: cpal conditional-E2 + pre-authorized direct adapters; first vertical runs dummy/null aout in CI, real sinks labeled; Linux purity hole: only pulseaudio-protocol is pure (R-29). Refreshed wave 14 (issue #1): status is partial-seam, not done — the L4 seam + null backend + PCM pipeline (pump/pattern/clock) are implemented and tested, cpal admission spike audited with real cargo-tree data (Linux alsa-sys, macOS coreaudio-sys+bindgen chain, Windows windows-0.54 graph; C-FFI unsafe counts; sandbox build failure exit 101), verdict UNCHANGED: cpal conditional-E2, NOT admitted (Lead-gated). Flips on the Lead's ADR-005 admission; no real-device evidence exists (typed marker refuses on every platform). Refreshed 2026-11-25 (Devil-Fix wave FX3, agent FX3-A08): the wave-14 verdict is superseded — ADR-005 is amended (FX3-A02) and cpal 0.18.2 is admitted behind the optional `backend-cpal` cargo feature of crates/audio-output (adapter crates/audio-output/src/cpal.rs, FX3-A01; windows-latest CI lane compiles it, FX3-A07; status stays `partial`: shipped hosts still open the null backend — instrumented with sample/frame counters, FX3-A05 — host/backend-selection wiring + volume/mute/balance/EQ verbs land in wave FX4; audibility [VERIFY] pending a Windows run; audit/fix/FIX-PLAN.md §3 F1.1 Route A; audit/fix/waves/FX3/FX3-A0{1,2,7}.md). Refreshed 2026-11-26 (Devil-Fix wave FX4, agent FX4-A07): that deferral is realized for the shipped CLI host — the pipeline routes through the backend factory (the cpal adapter when built with `backend-cpal`, the instrumented null backend as fallback; FX4-A01; `--audio-backend`/`--no-audio` selection flags, FX4-A06) and the volume/mute/balance/EQ verbs route to the pipeline's `audio_controls()` (FX4-A02, closing wave-07's S2 dead-controls finding for the CLI lane; integration evidence apps/cli/tests/fx4_audio_path.rs, FX4-A05 — volume/mute/EQ observable in rendered samples); status stays `partial`: the desktop/tauri GUI lanes are pending verification (FX4-A03/A04) and audibility on real hardware is [VERIFY] pending the Windows CI run of the `audio-cpal-check` lane + a Windows release smoke; audit/fix/wave-FX4.tsv; audit/fix/waves/FX4/FX4-A0{1,2,5,6}.md."
 
 [[feature]]
 id = "platform-aout-wasapi"
@@ -2370,10 +2371,10 @@ priority = "P1"
 phase_target = 7
 vlc_modules = ["mmdevice", "directsound", "waveout"]
 inventory_ref = "inventory/platform-windows.md"
-status = { windows = "not_started", linux = "unsupported", macos = "unsupported", web = "unsupported" }
-evidence = ""
+status = { windows = "partial", linux = "unsupported", macos = "unsupported", web = "unsupported" }
+evidence = "code: crates/platform-windows/src/windows/wasapi.rs (787 lines — the MMDevice enumeration + IMMNotificationClient notification FFI: list_endpoints/enumerate_with/devices_from_collection + the notification-client vtable) + the ABI fixes landed Devil-Fix FX2 (FX2-A05 PropVariant 24-byte x64 pin — crates/platform-windows/tests/fx2_a05_propvariant_size.rs; FX2-A06 dxgi vtable IDXGIObject slots) + the crate seam tests (crates/platform-windows/tests/seam_behaviour.rs)"
 blocked_reason = "Windows-only audio path; each platform has its own aout row (doc 02 §4.5 pattern). Exclusive-mode scope = Lead call (SV-22); pass-through noted in 3.0.0 release notes; DirectSound/waveout legacy rows not targeted."
-notes = "VLC module identity [VERIFY V1/V6 hardware census]."
+notes = "VLC module identity [VERIFY V1/V6 hardware census]. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): enumeration/notification FFI in-tree + ABI-fixed (FX2-A05/A06) — work exists, not wired: NO render path (zero IAudioClient/IAudioRenderClient references, rg-verified) and no shipped host links platform-windows (cpal is the admitted Windows aout per ADR-005/FX3); never executed on hardware [VERIFY]. Status partial = the enumeration/notification subset."
 
 [[feature]]
 id = "platform-aout-coreaudio"
@@ -2384,10 +2385,10 @@ priority = "P1"
 phase_target = 7
 vlc_modules = ["auhal"]
 inventory_ref = "inventory/platform-macos.md"
-status = { windows = "unsupported", linux = "unsupported", macos = "not_started", web = "unsupported" }
-evidence = ""
+status = { windows = "unsupported", linux = "unsupported", macos = "partial", web = "unsupported" }
+evidence = "code: crates/platform-macos/src/macos/coreaudio.rs (883 lines — the HAL property/query FFI; every property address re-pinned to the master element ELEMENT_MAIN=0 by FX2-A07 after W08-A02's F-001, with in-module unit pins) + the crate seam tests (crates/platform-macos/tests/seam_behaviour.rs)"
 blocked_reason = "macOS-only audio path (doc 02 §4.5 pattern); direct adapter pre-authorized [PROPOSAL] per ADR-005 inputs."
-notes = "Module identity [VERIFY V2/V5]."
+notes = "Module identity [VERIFY V2/V5]. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the property-address FFI is in-tree + ABI-fixed (FX2-A07) — work exists, not wired: no AudioUnit render path and no shipped host links platform-macos (cpal is the admitted macOS aout per ADR-005/FX3); never executed on hardware [VERIFY]. Status partial = the enumeration/property subset."
 
 [[feature]]
 id = "platform-aout-pipewire"
@@ -2397,10 +2398,10 @@ description = "Linux-native audio path for the PipeWire era"
 priority = "P1"
 phase_target = 7
 inventory_ref = "inventory/platform-linux.md"
-status = { windows = "unsupported", linux = "not_started", macos = "unsupported", web = "unsupported" }
-evidence = ""
+status = { windows = "unsupported", linux = "partial", macos = "unsupported", web = "unsupported" }
+evidence = "code: crates/platform-linux/src/linux/pulse.rs + pulse_ffi.rs (1161 lines — the PulseAudio protocol client, card 7.A2: sink enumeration + change over pa_mainloop_prepare/poll/dispatch — the pure-Rust pulseaudio-protocol option) + the crate tests (crates/platform-linux/tests/linux_integrations.rs + seam_behaviour.rs)"
 blocked_reason = "Linux-only path; ADR-005's hardest cell (R-29): every option except pulseaudio-protocol links C (ALSA-lib et al.); target is honest config-level backend switching."
-notes = "VLC 3.0.23 Debian ships alsa+pulse only; PipeWire-era expectation recorded in modules-summary §5.8."
+notes = "VLC 3.0.23 Debian ships alsa+pulse only; PipeWire-era expectation recorded in modules-summary §5.8. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the pure-Rust PulseAudio protocol client is in-tree (the R-29 pure option) — not wired into any shipped host (the backend factory routes cpal-when-built / the instrumented null backend, FX4-A01; no shipped surface constructs the pulse client). Status partial = the protocol-client library subset; config-level backend switching = the row's own open target."
 
 [[feature]]
 id = "platform-vout-wgpu"
@@ -2411,9 +2412,9 @@ priority = "P0"
 phase_target = 2
 vlc_modules = ["x11", "xcb", "wayland", "direct3d9", "direct3d11", "glwin32", "macosx"]
 inventory_ref = "inventory/platform-synthesis.md"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "ADR-003; VLC's 23 vout/window/GL-provider registrations collapse to one engine-internal kind (modules-summary §5.9); video-in-webview prototype 2.D3-V feeds ADR-003; D3D11↔12 interop spike = top Windows unknown (SV-7 class)."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/renderer-wgpu — SHIPPED as the software compositor of the video path (apps/cli/Cargo.toml renderer-wgpu path dep + apps/desktop/Cargo.toml; apps/cli/src/pipeline_host.rs composes renderer_wgpu Renderer/SurfaceConfig/params/screenshot/color) — the crate is named renderer-wgpu per doc 01 but v0 does NOT import wgpu (crates/renderer-wgpu/src/lib.rs — the recorded deferral, docs/dependencies/records/wgpu-30.0.1.md): present-path params + pure integer aspect/crop math (params.rs AspectMode) + color conversion + screenshot plumbing, all software"
+notes = "ADR-003; VLC's 23 vout/window/GL-provider registrations collapse to one engine-internal kind (modules-summary §5.9); video-in-webview prototype 2.D3-V feeds ADR-003; D3D11↔12 interop spike = top Windows unknown (SV-7 class). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the unified vout exists and SHIPS as pure software compositing (the name says wgpu, the code does not — the recorded deferral); the wgpu import + winit surfaces + GPU present = the open half (ADR-003). Status partial = the shipped software-compositor subset."
 
 [[feature]]
 id = "platform-hwdecode-h264"
@@ -2424,9 +2425,9 @@ priority = "P1"
 phase_target = 7
 vlc_modules = ["avcodec", "dxva2", "vaapi", "vdpau_avcodec"]
 inventory_ref = "inventory/platform-synthesis.md"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Census: avcodec ffmpeghw score 10001 (highest in dump) — hardware preferred by default, corroborating MP §2/ADR-001 hw-first. Win module identity [VERIFY V4]; VT identity [VERIFY V5]; VA-API E2 classification = open Lead question (SV-28). Adapters 7.B1–7.B3. 2026-11-09 (issue #2): Linux lane designed — ADR-013 [proposed] (VA-API = E2 OS-service exception, adapter-gated; audited access paths libva 0.1.5 / libva-sys 0.1.2, none admitted; substrate + unsafe-boundary + CI-conformance plan pending Lead)."
+status = { windows = "not_started", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/codecs/src/video/h264/hw/ (~7,063 lines: the vaapi/ adapter (Linux VA-API — device/dl/ffi/library/session) + the videotoolbox/ adapter (macOS — ffi/session) + capability/feed/frame_pool; unconditional compile) + the policy seam (HwDecodePolicy parses the playback.hw-decode-policy setting, capability.rs) + the settings key (schemas/settings.toml playback.hw-decode-policy: software-only/prefer-hardware/hardware-only; the performance area toggle) + the shipped dispatch truth (apps/cli/src/pipeline_host.rs — the h264|avc1 arm selects H264SwDecoder: the software-only default resolves there and the hw lane (H264Decoder::from_setting) stays the opt-in Phase-7 path; docs/generated/status-truth.toml: 14 shipped families, all software)"
+notes = "Census: avcodec ffmpeghw score 10001 (highest in dump) — hardware preferred by default, corroborating MP §2/ADR-001 hw-first. Win module identity [VERIFY V4]; VT identity [VERIFY V5]; VA-API E2 classification = open Lead question (SV-28). Adapters 7.B1–7.B3. 2026-11-09 (issue #2): Linux lane designed — ADR-013 [proposed] (VA-API = E2 OS-service exception, adapter-gated; audited access paths libva 0.1.5 / libva-sys 0.1.2, none admitted; substrate + unsafe-boundary + CI-conformance plan pending Lead). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the VA-API (linux) + VideoToolbox (macos) adapters are in-tree (~7k LOC, unwired — no shipped dispatch arm constructs them; the shipped arm is the software decoder) and NO Media Foundation adapter exists (rg-verified: no mf/dxva adapter — windows stays not_started). Status partial (linux/macos) = the adapter-library + policy-seam subset; no hardware decode is exercised anywhere [VERIFY]."
 
 [[feature]]
 id = "platform-hwdecode-hevc"
@@ -2437,9 +2438,9 @@ priority = "P1"
 phase_target = 7
 vlc_modules = ["avcodec", "dxva2", "vaapi"]
 inventory_ref = "inventory/platform-synthesis.md"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Windows Store paywall wrinkle (see codec-video-hevc); conditional on the H.264 hw path landing (5.G2). 2026-11-09 (issue #2): Linux lane designed — ADR-013 [proposed] covers HEVC 8/10/12-bit + 4:2:2/4:4:4 via VA-API; driver-variance ledger (R-15, Intel/AMD) named as an adapter-card deliverable."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/codecs/src/video/hevc/hw.rs (403 lines — the HEVC hw-decode seam: the HevcHwDecoder/HevcHwBridge contracts, the consumption point where the 5.G1 parser meets a Phase-7 per-OS adapter; stable for 7.B1-7.B3 to build against) + crates/codecs/tests/hevc_hw_path.rs (17 tests)"
+notes = "Windows Store paywall wrinkle (see codec-video-hevc); conditional on the H.264 hw path landing (5.G2). 2026-11-09 (issue #2): Linux lane designed — ADR-013 [proposed] covers HEVC 8/10/12-bit + 4:2:2/4:4:4 via VA-API; driver-variance ledger (R-15, Intel/AMD) named as an adapter-card deliverable. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the typed hw-session seam landed (packetization + bridge contracts, unit-pinned); NO per-OS adapter is built (7.B1-7.B3 open) and HEVC decode itself stays the typed refusal (codec-video-hevc rows). Status partial = the seam/contract subset."
 
 [[feature]]
 id = "platform-hwdecode-vp9"
@@ -2501,10 +2502,10 @@ description = "Web build reaching playback parity through the same command layer
 priority = "P1"
 phase_target = 7
 inventory_ref = "docs/09-web-wasm-target.md"
-status = { windows = "unsupported", linux = "unsupported", macos = "unsupported", web = "not_started" }
-evidence = ""
+status = { windows = "unsupported", linux = "unsupported", macos = "unsupported", web = "partial" }
+evidence = "build: audit/runs/fx12/ui-build.txt (tsc --noEmit && vite build — the web build, 2026-11-30, PASS) + audit/runs/fx12/rc-smoke.txt (web-ui-browser-load: vite preview + Playwright chromium — PASS, 2026-11-30, 0 page errors, h1 \"Player\") + history: audit/runs/baseline/ui-build.txt (tsc --noEmit && vite build — the web build, 2026-11-23) + audit/runs/baseline/rc-smoke.txt (web-ui-browser-load: vite preview + Playwright chromium — PASS, 2026-11-23) + ui/e2e/web/web-matrix.spec.ts (the browser-matrix harness: the REAL engine Worker driven in Playwright Chromium, COOP/COEP both isolation modes; the npm run webmatrix driver)"
 blocked_reason = "web-only deliverable (MP §10); desktop columns not applicable."
-notes = "Prototype 2.D3-V is Phase 2; parity target Phase 7; wasm-size risk R-31; fetch+Range I/O model per doc 09 §6."
+notes = "Prototype 2.D3-V is Phase 2; parity target Phase 7; wasm-size risk R-31; fetch+Range I/O model per doc 09 §6. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the web build exists, loads in a real browser (rc-smoke baseline PASS) and drives the real engine Worker in the browser-matrix harness — but wasm playback parity is NOT: zero wasm decoders ship (every codec row's web column stays not_started; the demo transport is the dev-shell simulation). Status partial = the build + browser-harness subset. 2026-11-30 refresh (Devil-Fix wave FX12, agent FX12-A02, evidence re-date): the web build + browser-load re-run on the FX11-swept tree — receipts audit/runs/fx12/ui-build.txt + audit/runs/fx12/rc-smoke.txt; EVIDENCE RE-DATING ONLY, NOT a status change — web stays partial (the build + browser-harness subset; zero wasm decoders ship, unchanged)."
 
 [[feature]]
 id = "platform-device-capture"
@@ -2600,9 +2601,9 @@ priority = "P2"
 phase_target = 7
 vlc_modules = ["udev", "mediadirs"]
 inventory_ref = "docs/feasibility/sections/subsystems.md#s5.2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "7.D1 core; udev crate = libudev C bindings [VERIFY classification: arguably OS service]; inotify/dir-watch alternative [PROPOSAL]; VLC has 3 udev + 3 mediadirs registrations."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: crates/device-discovery (2,510 lines of src: monitor.rs 436 + volume.rs 382 + ssdp.rs 584 + events/context/capability/device) + the plugin-api seam (crates/plugin-api/src/discovery.rs) + tests (crates/device-discovery/tests/volume_monitor.rs + tests/ssdp.rs — the real-UDP loopback responder)"
+notes = "7.D1 core; udev crate = libudev C bindings [VERIFY classification: arguably OS service]; inotify/dir-watch alternative [PROPOSAL]; VLC has 3 udev + 3 mediadirs registrations. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the discovery crate + the plugin-api seam + the monitor landed (2,510 lines src + tests); no shipped host links device-discovery (rg-verified: zero consumers outside plugin-api) — the library-pane consumer is open. Status partial = the library + seam subset."
 
 [[feature]]
 id = "sd-podcast"
@@ -2626,9 +2627,10 @@ priority = "P3"
 phase_target = 8
 vlc_modules = ["upnp"]
 inventory_ref = "docs/feasibility/sections/subsystems.md#s5.2"
-status = { windows = "blocked", linux = "blocked", macos = "blocked", web = "blocked" }
-evidence = ""
-blocked_reason = "Minimal-SD recommendation (feasibility subsystems §5.2 [PROPOSAL]): rupnp 3.0.0 is feasible but async-edge + niche; no design panel for a network-discovery tree. Revisit = Phase 7 optional tier."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "unsupported" }
+evidence = "code: crates/device-discovery/src/ssdp.rs (584 lines — the SSDP discovery core: the discovery session + M-SEARCH/NOTIFY parse) + real-UDP tests (crates/device-discovery/tests/ssdp.rs — a real in-process responder bound to loopback sockets, real wire bytes, 5 tests) + the plugin-api seam (crates/plugin-api/src/discovery.rs)"
+blocked_reason = "web: no raw UDP/multicast sockets in browsers (MP §10). Desktop columns lifted from blocked — the SSDP core is in-tree (see evidence); the UPnP browse/DLNA content-directory half and a shipped consumer remain unbuilt (the Minimal-SD recommendation, feasibility subsystems §5.2, still gates the rupnp integration)."
+notes = "Minimal-SD recommendation (feasibility subsystems §5.2 [PROPOSAL]): rupnp 3.0.0 is feasible but async-edge + niche; no design panel for a network-discovery tree. Revisit = Phase 7 optional tier. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the prior blocked ×4 misclassified in-tree work (REALITY-SCORE row 189 FALSE — ssdp.rs + real-UDP tests landed; the Minimal-SD recommendation gated the rupnp integration, not this core). Demoted to partial ×3: the SSDP discovery core is real + tested, no shipped host links it, and the UPnP browse half is not built; web = unsupported (no browser raw sockets)."
 
 [[feature]]
 id = "sd-mdns-renderers"
@@ -2905,9 +2907,9 @@ description = "External subtitle picker; design adds batch to-file/to-folder flo
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "subtitle.add-file; design Add Subtitles to Playlist/Folder flows; sync options [VERIFY]."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "code: the FX9-A06 picker surface — ui/src/screens/player/subtitle-picker/fx9_a06_subtitle_picker.test.tsx (8 green: fx9_a06_add_file_dispatches_subtitle_add_file_with_the_catalog_payload, fx9_a06_sidecar_rows_render_when_tracks_list_carries_them, fx9_a06_selection_dispatches_the_select_verb_and_reflects_the_radio, fx9_a06_add_file_refusal_surfaces_the_typed_error, fx9_a06_without_player_context_the_entry_degrades_disabled, fx9_a06_canvas_submenu_lists_sidecar_rows_radio_and_add_file_entry, fx9_a06_demo_transport_answers_the_cli_host_shapes, fx9_a06_demo_transport_sidecar_state_feeds_the_tracks_read_back) + the add-file dialogs (ui/src/screens/playlist/subtitles/AddSubtitlesDialog.tsx + SubtitlePickList.tsx + .test.tsx + the matching.ts pair logic) — the dispatched verb subtitle.add-file SERVED (SERVED apps/cli/src/dispatch.rs:51, FX9-A01's lane)"
+notes = "subtitle.add-file; design Add Subtitles to Playlist/Folder flows; sync options [VERIFY]. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 §6 pending item resolved — the not_started ×4 with empty evidence was UNDERSTATED (REALITY-SCORE row 211): FX9-A06's picker is in-tree and green (the canvas Sub Track ▸ submenu's Add Subtitle File… entry dispatches the served subtitle.add-file with the catalog payload; the typed refusal surfaces). The design batch to-file/to-folder flows remain design adds, not the v1 claim. Status not_started → implemented ×3 (linux-lane UI tests per house convention, CI 3-OS pending); web stays its own lane."
 
 [[feature]]
 id = "ui-dialog-convert"
@@ -3019,9 +3021,9 @@ description = "Convert/Save…, Stream…, Quit"
 priority = "P2"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.1"
-status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "ui/src/components/appshell/AppShell.tsx File menu menu.file.exit (quit wired); Convert/Stream items absent — convert binding seed-only (keymaps/default.toml, disposition not-adopted-v1)"
-notes = "Quit Ctrl+Q adopted; Convert gated to 7.E3 targets; Stream wizard not-adopted-v1. Backfill (issue #20) partial: Quit live in the menubar; Convert/Stream… items not rendered."
+status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
+evidence = "the only quit surface today: the canvas context menu's Quit VLC entry (ui/src/screens/player/PlayerScreen.tsx, id quit) renders DISABLED — window close is host-owned (the honest-empty pattern); keymaps/default.toml quit Ctrl+Q seed; `menu.file.exit` is a dead i18n key (ui/src/i18n/messages.ts — no consumer; the W25/W26 redesign removed the menubar/File menu); Convert/Stream items not rendered (the convert binding is seed-only, disposition not-adopted-v1)"
+notes = "Quit Ctrl+Q adopted; Convert gated to 7.E3 targets; Stream wizard not-adopted-v1. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the prior `quit wired` evidence claim was FALSE (REALITY-SCORE row 220 — the quit item ships disabled, the i18n key is dead, no handler, no native menubar) and the row's substance is zero — demoted to not_started ×4 (the same conservative class as menu-video-snapshot); Convert/Stream remain not rendered."
 
 [[feature]]
 id = "menu-playback-transport"
@@ -3032,8 +3034,8 @@ priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.2"
 status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
-evidence = "ui/src/components/appshell/AppShell.tsx Playback menu (menu.playback.play-pause/stop/previous/next/shuffle + repeat off/all/one submenu; engine-reported shuffle/repeat checkboxes)"
-notes = "Space/S/P/N + +/−/=/]/[; design Speed panel adaptation (Values.svg steppers). Backfill (issue #20) partial: play/pause/stop/prev/next/shuffle/repeat live; the Speed ▸ submenu (faster/slower/normal/fine) absent — rate rides the hotkey rows + playback-rate only."
+evidence = "ui/src/screens/player/PlayerScreen.tsx canvasMenuEntries (the canvas context menu's transport rows — Play/Stop/Prev/Next + the Playback ▸ submenu carrying the shuffle checkbox + the repeat off/all/one radio rows; Prev/Next dispatch playlist.prev/playlist.next and disable on the empty queue, never a dead click; shuffle/repeat dispatch the served set-shuffle/set-repeat) — the stale AppShell.tsx Playback-menu citation corrected: the Solstice menubar is GONE (AppShell.tsx:35 — no W25 frame carries one; the menu.playback.* i18n keys ride the canvas submenu) + ui/src/screens/player/controls/ControlBar.tsx (the docked transport buttons)"
+notes = "Space/S/P/N + +/−/=/]/[; design Speed panel adaptation (Values.svg steppers). Backfill (issue #20) partial: play/pause/stop/prev/next/shuffle/repeat live; the Speed ▸ submenu (faster/slower/normal/fine) absent — rate rides the hotkey rows + playback-rate only. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 verdict's cited cause is CURED — the transport rows' playlist.prev/next and the Playback ▸ shuffle/repeat verbs are all SERVED (SERVED apps/cli/src/dispatch.rs:51; wired=true in status-truth, catalog_commands_wired = 47) and linux-executed (fx10_a03_machine_mode_playlist_chain + fx10_a03_prev_skip_and_their_boundaries); the FX8-era AppShell menubar citation was stale (the menubar is gone). Delimit: the Speed ▸ submenu remains absent (rate rides playback-rate + the hotkey rows); the r/l + Space/S/P/N GUI hotkey seeds stay seed-only (the standing desktop-tauri limitation). Status stays partial = the served transport-core subset."
 
 [[feature]]
 id = "menu-playback-navigation"
@@ -3043,9 +3045,9 @@ description = "Title ▸, Chapter ▸, Program ▸, Navigation ▸ (disc menus)"
 priority = "P2"
 phase_target = 7
 inventory_ref = "inventory/ui-inventory.md#s1.2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Chapters in v1; titles/program SIDs feature-gated (Q6); disc-menu entries blocked with discs; nav-arrow gating via in-disc-menu token [PROPOSAL Q4]."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "code: ControlBar's chapters tab (ui/src/screens/player/controls/ControlBar.tsx; ui/src/screens/player/layout.ts has-chapters token) + the engine chapter library (crates/playback-engine/src/chapters.rs) + the MKV ChapterList parse (crates/demux/src/mkv/chapters.rs) + the chapter HARVEST (FX10-A02: apps/cli/src/demux_host.rs facts.chapters — MP4/MKV flow through ONE shared wire conversion, the other nine families answer the honest empty list) + the SERVED verbs behind the tab (FX10-A04/A08: media.get-chapters/media.set-chapter, apps/cli/src/media_lane.rs :111/:136, wired=true — docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51; executed fx10_a04_get_chapters_answers_the_three_titled_chapters + fx10_a04_machine_mode_media_navigation_verbs_answer_payloads); the canvas context menu's Playback submenu carries transport/shuffle/repeat only — no Title/Chapter/Program/Navigation entries"
+notes = "Chapters in v1; titles/program SIDs feature-gated (Q6); disc-menu entries blocked with discs; nav-arrow gating via in-disc-menu token [PROPOSAL Q4]. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the landed subset = the chapters tab + the engine/MKV chapter parse + the demo-transport chapter fields (dev-shell); no Title ▸/Program ▸/Navigation ▸ menu exists and the chapter verbs are refused by every shipped host (status-truth wired=false). Status partial = the chapter-tab + library subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 verdict's cited cause is CURED — the chapter verbs behind the tab are SERVED and the harvest is real (MP4/MKV chapters flow through the open path; machine mode answers the three titled rows, zero unsupported-for-host). Delimits: no Title ▸/Program ▸/Navigation ▸ menu entries exist (disc-gated, Q6); chapter next/prev composes through set-chapter + the seek grammar (no one-shot verb). Status stays partial = the tab + served chapter-verb subset."
 
 [[feature]]
 id = "menu-playback-bookmarks"
@@ -3055,9 +3057,9 @@ description = "Jump to Specific Time, Bookmarks ▸/Manage"
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Ctrl+T / Ctrl+B."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/player/PlayerScreen.tsx (GotoTimeDialog + BookmarksDialog mounted; the goto-time binding dispatches) + ui/src/screens/player/dialogs/GotoTimeDialog.tsx + .test.tsx + BookmarksDialog.tsx + .test.tsx + keymaps/default.toml (Ctrl+T jump-to-time → goto-time; Ctrl+B bookmarks-dialog → bookmarks) + the SERVED verbs behind the dialog (FX10-A04/A08, rg-verified 2026-11-30): media.get/add/remove-bookmark (apps/cli/src/media_lane.rs :173/:190/:214, wired=true — docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51; the CRUD executed in machine mode — fx10_a04_bookmark_crud_reads_back_ids_and_the_updated_list + fx10_a04_machine_mode_media_navigation_verbs_answer_payloads)"
+notes = "Ctrl+T / Ctrl+B. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): both named entries are live as dialogs + accelerators — Jump to Specific Time (Ctrl+T → the seek command layer, the ui-dialog-goto-time row) and Bookmarks ▸/Manage (Ctrl+B → BookmarksDialog, jump via playback.seek; the set/play-bookmark-N slot hotkeys ride row 109's open remainder). No menubar exists — the entries ride the dialogs + keymap. Status implemented. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 verdict's cited cause is CURED — the bookmark verbs the dialog family dispatches are SERVED and linux-executed (the CRUD read-backs, the typed refusals, the per-media lifetime; FX10-A04). The slot-hotkey remainder (1–10) stays row 109's open half. Status stays implemented."
 
 [[feature]]
 id = "menu-audio"
@@ -3067,9 +3069,9 @@ description = "Audio Track ▸, Audio Device ▸, Stereo Mode ▸, Visualization
 priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.3"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "b/Shift+A cycle hotkeys; stereo-mode + visualizations later (own rows); menu enabled-while-audio-plays per [UG]."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "ui/src/screens/player/PlayerScreen.tsx canvasTrackSubmenu (the canvas context menu's Audio ▸ submenu — engine-truth track list from tracks.list, selected-id radio rows, dispatch tracks.set-audio-track through ui/src/screens/player/context.tsx; no honest track data → the labelled disabled no-media reason row, never a fabricated list) + the SERVED verb behind the submenu (FX10-A05/A08, rg-verified 2026-11-30): tracks.set-audio-track wired=true (apps/cli/src/playback_lane.rs tracks_set_audio_track :181 — the seven-step SelectAudio flow with the engine's typed TrackNotFound; docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51; executed fx10_a05_track_selection_switches_through_the_real_engine_flow — the real mkv multitrack aac→flac switch)"
+notes = "b/Shift+A cycle hotkeys; stereo-mode + visualizations later (own rows); menu enabled-while-audio-plays per [UG]. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): Audio Track ▸ is live (the canvas context-menu submenu, engine-truth); Audio Device ▸ / Stereo Mode ▸ / Visualizations ▸ are absent (their own rows); the b/Shift+A cycle hotkeys are seed-only. Status partial = the Audio Track ▸ subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 verdict's cited cause is CURED — the dispatched tracks.set-audio-track verb is SERVED and linux-executed (FX10-A05). Delimits unchanged: Audio Device ▸ / Stereo Mode ▸ / Visualizations ▸ remain absent (their own rows); the b/Shift+A cycles stay seed-only (the standing desktop-tauri limitation). Status stays partial = the served Audio Track ▸ subset."
 
 [[feature]]
 id = "menu-video-display"
@@ -3079,9 +3081,9 @@ description = "Video Track ▸, Full Screen, Always on Top, Zoom ▸"
 priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.4"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "f hotkey; Alt+1–4 zoom; Always-on-Top = shell window flag; DirectX Wallpaper not-adopted."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "ui/src/screens/player/PlayerScreen.tsx canvasTrackSubmenu (the Video Track ▸ submenu of the canvas context menu — engine-truth video track list + dispatch tracks.set-video-track) + ui/src/screens/player/useFullscreen.ts + useFullscreen.test.tsx (the fullscreen hook surface) + the SERVED verb behind the submenu (FX10-A05/A08, rg-verified 2026-11-30): tracks.set-video-track wired=true (apps/cli/src/playback_lane.rs tracks_set_video_track :163 — the seven-step SelectVideo flow incl. the deselect/disable terminal; docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; SERVED apps/cli/src/dispatch.rs:51; executed fx10_a05_track_selection_switches_through_the_real_engine_flow — the video deselect with the audio still playing + the typed TrackNotFound); Always on Top / Zoom ▸ menus absent"
+notes = "f hotkey; Alt+1–4 zoom; Always-on-Top = shell window flag; DirectX Wallpaper not-adopted. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): Video Track ▸ + the fullscreen hook are the landed subset; Always on Top (shell window flag) and Zoom ▸ are absent; the f hotkey is seed-only (the fullscreen surface rides playback-fullscreen). Status partial = the Video Track ▸ + fullscreen-hook subset. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 verdict's cited cause is CURED — the dispatched tracks.set-video-track verb is SERVED and linux-executed (FX10-A05). Delimits unchanged: Always on Top / Zoom ▸ remain absent; the f hotkey stays seed-only (the standing desktop-tauri limitation). Status stays partial = the served Video Track ▸ + fullscreen-hook subset."
 
 [[feature]]
 id = "menu-video-adjust"
@@ -3091,9 +3093,9 @@ description = "Aspect Ratio ▸ (9 presets), Crop ▸ (11 presets), Deinterlace 
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.4"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "a/c/d/Shift+d hotkeys; deinterlace item disabled-with-reason while vfeat-deinterlace is blocked."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "ui/src/screens/player/tools/video/CropTool.tsx + CropTool.test.tsx (the crop tool surface) + crates/renderer-wgpu/src/params.rs (the pure integer aspect/crop math — AspectMode incl. Crop16x9, extent clamping)"
+notes = "a/c/d/Shift+d hotkeys; deinterlace item disabled-with-reason while vfeat-deinterlace is blocked. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the CropTool + the renderer aspect/crop params are the landed subset; the Aspect Ratio ▸ (9 presets) / Crop ▸ (11 presets) / Deinterlace ▸ menus do not exist (deinterlace stays disabled-with-reason per vfeat-deinterlace); a/c/Shift+d hotkeys are seed-only. Status partial = the tool + math subset."
 
 [[feature]]
 id = "menu-video-snapshot"
@@ -3115,9 +3117,9 @@ description = "Sub Track ▸, Add Subtitle File…, sync entries"
 priority = "P0"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s1.5"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "v cycle + Shift+H/J/K + Ctrl+Shift+K subsync; menu presentation [VERIFY]."
+status = { windows = "partial", linux = "partial", macos = "partial", web = "not_started" }
+evidence = "ui/src/screens/player/PlayerScreen.tsx canvasTrackSubmenu (the Sub Track ▸ submenu of the canvas context menu — engine-truth subtitle track list + dispatch tracks.set-subtitle-track) + the Add-Subtitle File… entry (ui/src/screens/playlist/PlaylistScreen.tsx → ui/src/screens/playlist/subtitles/AddSubtitlesDialog.tsx + .test.tsx + SubtitlePickList.tsx + SubtitlePickList.test.tsx)"
+notes = "v cycle + Shift+H/J/K + Ctrl+Shift+K subsync; menu presentation [VERIFY]. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): Sub Track ▸ + Add Subtitle File… are live; the sync entries are keymap seeds only (subtitle-delay G/H, subsync Shift+H/J/K + Ctrl+Shift+K) — no menu items; the v cycle is seed-only. Status partial = the track-submenu + add-subtitle subset."
 
 [[feature]]
 id = "menu-tools"
@@ -3163,9 +3165,9 @@ description = "Right-click menu on the video surface (design-authored replacemen
 priority = "P1"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s3.2"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "VLC 3.0.x enumeration [VERIFY V-02]; our right-click menu.svg: Play/Stop/Prev/Next/Record/Hide UI/Playback▸/Video▸/Audio▸/Subtitle▸/More Settings/Playlist▸/Open Media/Quit."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/player/PlayerScreen.tsx canvasMenuEntries (the CANVAS CONTEXT MENU — right-click menu.svg's 14 rows + separators: Play/Stop/Prev/Next/Record · Hide UI · Playback/Video/Audio/Subtitle submenus · More Settings/Playlist/Open Media · Quit VLC; honest wiring — Record/Hide UI/Quit render disabled, never theater) + ui/src/screens/player/context.test.tsx (the ContextMenu-key + Escape/focus pins, w26.k06)"
+notes = "VLC 3.0.x enumeration [VERIFY V-02]; our right-click menu.svg: Play/Stop/Prev/Next/Record/Hide UI/Playback▸/Video▸/Audio▸/Subtitle▸/More Settings/Playlist▸/Open Media/Quit. 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the design-authored canvas context menu is live (engine-truth Video/Audio/Subtitle track submenus + transport + navigation + the disabled-with-reason rows) and keyboard-reachable (ContextMenu key opens it, w26.k06). Status implemented. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep; the optional dated correction): the FX9-era standing truth real-session queues can never populate (every playlist.* verb wired=false, hence Prev/Next honestly disabled in every shipped session) is SUPERSEDED — the open lane's playlist-first branch and playlist.load populate the host QueueModel (FX10-A03/A09; lumen open playlist.m3u is live), and the menu's Prev/Next rows dispatch the SERVED playlist.prev/playlist.next (disabled only on the empty queue — the queueEmpty gate, never a dead click; PlayerScreen.tsx canvasMenuEntries); the Playback ▸ shuffle/repeat rows dispatch the SERVED set-shuffle/set-repeat. The rows that remain honestly disabled are unchanged: Record/Hide UI/Quit (their own rows). Status stays implemented."
 
 [[feature]]
 id = "menu-context-playlist"
@@ -3175,9 +3177,9 @@ description = "Play, Add file/directory, Remove, Sort, Information, Stream/Save 
 priority = "P2"
 phase_target = 4
 inventory_ref = "inventory/ui-inventory.md#s3.1"
-status = { windows = "not_started", linux = "not_started", macos = "not_started", web = "not_started" }
-evidence = ""
-notes = "Fully doc-sourced in ui-inventory; Add Node dropped (design model differs)."
+status = { windows = "implemented", linux = "implemented", macos = "implemented", web = "not_started" }
+evidence = "ui/src/screens/playlist/PlaylistPanel.tsx (the QUEUE-ROW CONTEXT MENU — playlist context menu.svg's 8 icon rows, pinned; the ContextMenu component + the enqueue popup; the menu doc names its served actions — Play = playlist.play-item, Shuffle = playlist.set-shuffle, engine state) + ui/src/screens/playlist/PlaylistScreen.tsx (the FILE-ROW context menu — file context menu.svg, 12 rows; the file-row Play stays disabled — the honest-disabled pattern, PlaylistScreen.tsx:573) — the queue-row menu's dispatched verbs playlist.play-item/set-shuffle/set-repeat are all SERVED (SERVED apps/cli/src/dispatch.rs:51; wired=true in docs/generated/status-truth.toml [summary] catalog_commands_wired = 47; executed fx10_a03_play_item_lifecycle_across_two_items + fx10_a03_machine_mode_playlist_chain)"
+notes = "Fully doc-sourced in ui-inventory; Add Node dropped (design model differs). 2026-11-26 refresh (Devil-Fix wave FX8, agent FX8-A03, F2.1 matrix sweep): the queue-row context menu (8 rows) and the file-row context menu (12 rows) are live in the playlist surface; gated items render disabled-with-reason, never theater. Status implemented. 2026-11-30 refresh (Devil-Fix wave FX11, agent FX11-A01, Phase-3-exit matrix sweep): the FX9 demotion's cited cause is CURED — the queue-row menu's headline Play action dispatches the SERVED playlist.play-item and its Shuffle/Repeat actions the SERVED set-shuffle/set-repeat verbs, all linux-executed (FX10-A03/A08); the file-row Play remains the honest-disabled pattern (the file-row class's own gate, PlaylistScreen.tsx:573). Status stays implemented."
 
 [[feature]]
 id = "menu-tray"

@@ -740,8 +740,12 @@ fn print_event<W: Write>(event: &WireEvent, out: &mut W) {
     let _ = writeln!(out, "event: {what}");
 }
 
-/// One parse failure's honest line(s).
-fn print_parse_error<E: Write>(err: &mut E, failure: &ParseError) {
+/// One parse failure's honest line(s). Public because `main`'s argv
+/// boundary (non-UTF-8 tokens — [`parse::argv_string`]) refuses
+/// through the same lane `run` refuses grammar failures through:
+/// this printer plus the `invalid-argument` exit code, so the two
+/// refusals cannot drift apart in shape.
+pub fn print_parse_error<E: Write>(err: &mut E, failure: &ParseError) {
     let _ = writeln!(err, "error: {}", failure.message);
     let _ = writeln!(err, "  {}", failure.hint);
 }
@@ -957,7 +961,9 @@ mod tests {
         assert_eq!(code, 0);
         // 65 since w31.1 minted the shell-owned frame-channel bind
         // (64 before it: main's wave 8 playback-operations verbs).
-        assert!(out.contains("ok: 65 command(s)"), "{out}");
+        // 69 since FX5-A02 minted the audio quartet (set/get-balance
+        // and set/get-eq, the sound-experience knobs).
+        assert!(out.contains("ok: 69 command(s)"), "{out}");
         assert!(out.contains("session.open [a]"), "{out}");
         assert!(out.contains("config.set-setting [s]"), "{out}");
     }

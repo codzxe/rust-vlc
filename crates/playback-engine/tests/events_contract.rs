@@ -38,7 +38,8 @@
 //! `timing.seek-completed`, `timing.seek-failed`,
 //! `tracks.list-ready`, `tracks.changed`, `playback.end-of-track`,
 //! `playback.end-of-media`, `playback.error` (both halves),
-//! `media.info-ready` — the map's twelve emitted rows. The eleven
+//! `audio.device-lost`, `audio.device-changed`, `video.backend-changed`,
+//! `media.info-ready` — the map's fifteen emitted rows. The eleven
 //! `WiredLater` rows own their triggers to later cards (the map's
 //! notes) and have no engine behavior to test yet.
 
@@ -1678,11 +1679,11 @@ fn gap_audio_device_changed() {
 }
 
 #[test]
-#[ignore = "gap: video.screenshot-saved not wired — handoff H-5 (renderer/host work; the sink seam never writes files)"]
+#[ignore = "gap: video.screenshot-saved not wired engine-side — handoff H-5's host half landed (FX10-A05: video.take-screenshot serves, the PNG lands, the completion rides the HOST wire via record_wire_event); no engine-side trigger exists, so this engine-crate positive contract stays ignored"]
 fn gap_video_screenshot_saved() {
     assert!(
         full_session_ids().contains(&EventId::VideoScreenshotSaved.as_str()),
-        "a written screenshot must be reported; the engine cannot take screenshots yet"
+        "a written screenshot must be reported; the host half landed (FX10-A05: video.take-screenshot serves, the PNG lands, the completion rides the HOST wire via record_wire_event) while no engine-side trigger exists — an engine-only session cannot emit the row"
     );
 }
 

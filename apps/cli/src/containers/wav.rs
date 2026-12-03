@@ -133,6 +133,7 @@ fn harvest_facts(demuxer: &WavDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "wav".to_string(),
+        chapters: Vec::new(),
     }
 }
 

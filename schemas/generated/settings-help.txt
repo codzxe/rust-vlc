@@ -13,7 +13,7 @@ Usage:
 Areas:
   audio          11 options
   controls       9 options
-  engine         6 options  (engine-internal: ui = false)
+  engine         14 options  (engine-internal: ui = false)
   extensions     6 options
   global         13 options
   interface      18 options
@@ -112,6 +112,30 @@ engine (engine-internal: ui = false)
   --engine-queue-packets-video <64..4096>  [advanced] [restart required]
       settings.engine.queue-packets-video
       default: -> product.toml limits.queue_packets_video
+  --audio-eq-low <-40..40>  [advanced]
+      settings.audio.eq-low
+      default: 0.0
+  --audio-eq-mid <-40..40>  [advanced]
+      settings.audio.eq-mid
+      default: 0.0
+  --audio-eq-high <-40..40>  [advanced]
+      settings.audio.eq-high
+      default: 0.0
+  --audio-eq-preamp <-40..40>  [advanced]
+      settings.audio.eq-preamp
+      default: 0.0
+  --audio-balance <-1..1>  [advanced]
+      settings.audio.balance
+      default: 0.0
+  --audio-mute <on|off>  [advanced]
+      settings.audio.mute
+      default: false
+  --video-screenshot-dir <path>  [advanced]
+      settings.video.screenshot-dir
+      default: ""
+  --video-screenshot-template <string>  [advanced]
+      settings.video.screenshot-template
+      default: "lumen-%ts%.png"
 
 extensions
   add-ons

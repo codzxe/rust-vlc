@@ -86,7 +86,7 @@ fn version_prints_the_crate_version() {
     );
 }
 
-/// The catalog introspection: all 64 ids with their classes; every
+/// The catalog introspection: all 69 ids with their classes; every
 /// id the dispatch table serves is present.
 #[test]
 fn commands_lists_the_whole_catalog() {
@@ -97,7 +97,9 @@ fn commands_lists_the_whole_catalog() {
     // playback-operations verbs (frame-step, chapter nav, Go-to-Time,
     // bookmarks) had made it 64. w31.1 missed THIS pin (its checksum
     // sibling was fixed in w31.6); the consolidation round catches it.
-    assert!(out.contains("ok: 65 command(s)"), "{out}");
+    // 69 since FX5-A02 minted the audio quartet (set/get-balance and
+    // set/get-eq, the sound-experience knobs).
+    assert!(out.contains("ok: 69 command(s)"), "{out}");
     for id in [
         "session.open",
         "session.close",
@@ -123,7 +125,12 @@ fn commands_lists_the_whole_catalog() {
 }
 
 /// The engine self-description names the first vertical's honest
-/// sink decisions (null audio device, software compositor).
+/// sink decisions (null audio device, software compositor) and —
+/// since FX2-A01 (F0.2) — the decoder list the REAL dispatch table
+/// routes (15 families in arm order — 14 codec families plus the
+/// FX9-A03 `pgssub` embedded PGS subtitle arm; pinned in depth by
+/// `fx2_a01_registry_truth.rs`), not the retired hand-maintained
+/// first-vertical snapshot.
 #[test]
 fn engine_info_names_the_vertical() {
     let (out, err, code) = run(&["engine-info"], "");
@@ -133,7 +140,13 @@ fn engine_info_names_the_vertical() {
     assert!(out.contains("first-vertical:avi-mjpeg-pcm"), "{out}");
     assert!(out.contains("audio.null-device"), "{out}");
     assert!(out.contains("video.software-compositor"), "{out}");
-    assert!(out.contains("mjpeg, pcm_s16le"), "{out}");
+    assert!(
+        out.contains(
+            "decoders: mjpeg, flac, mp3, mp2, vorbis, opus, aac-lc, alac, adpcm, av1, \
+             vp9, dnxhd, h264, pgssub, pcm"
+        ),
+        "{out}"
+    );
 }
 
 /// The machine mode: the doc 05 §5.1 envelope, byte-shaped —

@@ -65,6 +65,31 @@ pub const SUBCOMMANDS: &[(&str, &str, &str)] = &[
     ("duration", "media.get-duration", "media duration"),
     ("tracks", "tracks.list", "the track list"),
     (
+        "volume <level> | mute <on|off> | balance <pos> | eq <dB> (machine mode)",
+        "audio.set-volume / audio.get-volume / audio.set-mute / audio.set-balance / audio.set-eq",
+        "the session's audio controls (volume, mute, balance + EQ, class S, answered with the applied truth)",
+    ),
+    (
+        "subtitle-add <path> | subtitle-sync <ms> | subtitle-encoding <name> | subtitle-scale <f> (machine mode)",
+        "tracks.set-subtitle-track / subtitle.add-file / subtitle.set-sync / subtitle.set-encoding / subtitle.set-scale",
+        "the session's subtitle lane (sidecar files, sync/encoding/scale + track selection, class S/A, answered with the applied truth)",
+    ),
+    (
+        "enqueue <path> | enqueue-many <items> | play-item <id> | next | prev | skip <n> | remove <id> | move <id> <i> | clear | set-shuffle <on|off> | set-repeat <off|one|all> | save <path> | load <path> (machine mode)",
+        "playlist.enqueue / playlist.enqueue-many / playlist.play-item / playlist.next / playlist.prev / playlist.skip / playlist.remove / playlist.move / playlist.clear / playlist.set-shuffle / playlist.set-repeat / playlist.save / playlist.load",
+        "the host's queue (ids from its counter, the applied shuffle/repeat modes, the open lifecycles of play-item/next/prev/skip; save/load through the playlist-file lane)",
+    ),
+    (
+        "chapters | set-chapter <i> | bookmarks | add-bookmark <µs> | remove-bookmark <id> (machine mode)",
+        "media.get-chapters / media.set-chapter / media.get-bookmarks / media.add-bookmark / media.remove-bookmark",
+        "the session's chapter rows and bookmark list (set-chapter rides the seek lane; remove answers the updated list)",
+    ),
+    (
+        "step-frame <next|previous> | set-video-track <sel> | set-audio-track <sel> | screenshot <path> (machine mode)",
+        "playback.step-frame / tracks.set-video-track / tracks.set-audio-track / video.take-screenshot",
+        "the frame-step seek, the A/V switch flow, and the renderer readback (class A; the arrival truths stream as wire events)",
+    ),
+    (
         "engine-info",
         "system.get-engine-info",
         "engine self-description",
@@ -116,6 +141,18 @@ pub fn help_text() -> Result<String, String> {
     out.push_str("  lumen [OPTIONS] <COMMAND> [ARGS]     one-shot / interactive\n"); // lumen-allow-literal: CLI argv0/usage prose — identity wiring pending (see help.rs [PROPOSAL])
     out.push_str("  lumen --control-stdio                NDJSON machine mode\n"); // lumen-allow-literal: CLI argv0/usage prose — identity wiring pending (see help.rs [PROPOSAL])
     out.push_str("  lumen --help [AREA]                  this help / one settings area\n\n"); // lumen-allow-literal: CLI argv0/usage prose — identity wiring pending (see help.rs [PROPOSAL])
+    out.push_str("Audio flags (the session's audio path is built at open):\n");
+    out.push_str("  --audio-backend <null|auto>  the audio output backend the session's\n");
+    out.push_str("      audio path is constructed with. `auto` (the default) prefers a\n");
+    out.push_str("      real device backend when this build carries one (the audio-output\n");
+    out.push_str("      `backend-cpal` feature) and falls back to the instrumented null\n");
+    out.push_str("      backend otherwise; `null` forces the instrumented null backend —\n");
+    out.push_str("      samples are counted (the sample counter is the session clock's\n");
+    out.push_str("      truth source) and discarded: deterministic, no audio device.\n");
+    out.push_str("  --no-audio                   skip the audio path entirely: no audio\n");
+    out.push_str("      track selected, no audio pipeline built — the session clock runs\n");
+    out.push_str("      on wall time. The argv form rides the `open` command (its own\n");
+    out.push_str("      `--no-audio` is the per-command form of the same choice).\n\n");
     out.push_str("Commands (the playing subset of the command catalog):\n");
     for (verb, id, help) in SUBCOMMANDS {
         out.push_str(&format!("  {verb:<58} {id}\n      {help}\n"));
@@ -124,7 +161,7 @@ pub fn help_text() -> Result<String, String> {
     out.push_str("  `lumen --help` lists areas with counts; `lumen --help <area>` lists that\n"); // lumen-allow-literal: CLI argv0/usage prose — identity wiring pending (see help.rs [PROPOSAL])
     out.push_str("  area's flags (the VLC --longhelp pattern, generated).\n");
     out.push_str("  Reserved (non-settings) flags: -h/--help, -v/--version, --json,\n");
-    out.push_str("  --control-stdio.\n\n");
+    out.push_str("  --control-stdio, --audio-backend <null|auto>, --no-audio.\n\n");
     out.push_str(&areas_block(&generated));
     Ok(out)
 }
@@ -245,8 +282,10 @@ pub fn known_areas(generated: &str) -> Vec<String> {
 }
 
 /// The catalog ids the synopsis claims — the dispatch table's served
-/// set is tested against this (see `dispatch::SERVED`). The settings
-/// row names two ids (get and set share one synopsis line).
+/// set is tested against this (see `dispatch::SERVED`). Shared
+/// synopsis lines name several ids (the settings row: get + set; the
+/// audio row: set-volume + get-volume + set-mute + set-balance +
+/// set-eq).
 #[must_use]
 pub fn synopsis_catalog_ids() -> Vec<CommandId> {
     SUBCOMMANDS
@@ -269,6 +308,63 @@ fn catalog_ids(id: &str) -> Vec<CommandId> {
         "media.get-current-time" => vec![CommandId::MediaGetCurrentTime],
         "media.get-duration" => vec![CommandId::MediaGetDuration],
         "tracks.list" => vec![CommandId::TracksList],
+        "audio.set-volume / audio.get-volume / audio.set-mute / audio.set-balance / audio.set-eq" =>
+        {
+            vec![
+                CommandId::AudioSetVolume,
+                CommandId::AudioGetVolume,
+                CommandId::AudioSetMute,
+                CommandId::AudioSetBalance,
+                CommandId::AudioSetEq,
+            ]
+        }
+        "tracks.set-subtitle-track / subtitle.add-file / subtitle.set-sync / subtitle.set-encoding / subtitle.set-scale" =>
+        {
+            vec![
+                CommandId::TracksSetSubtitleTrack,
+                CommandId::SubtitleAddFile,
+                CommandId::SubtitleSetSync,
+                CommandId::SubtitleSetEncoding,
+                CommandId::SubtitleSetScale,
+            ]
+        }
+        "playlist.enqueue / playlist.enqueue-many / playlist.play-item / playlist.next / playlist.prev / playlist.skip / playlist.remove / playlist.move / playlist.clear / playlist.set-shuffle / playlist.set-repeat / playlist.save / playlist.load" =>
+        {
+            vec![
+                CommandId::PlaylistEnqueue,
+                CommandId::PlaylistEnqueueMany,
+                CommandId::PlaylistPlayItem,
+                CommandId::PlaylistNext,
+                CommandId::PlaylistPrev,
+                CommandId::PlaylistSkip,
+                CommandId::PlaylistRemove,
+                CommandId::PlaylistMove,
+                CommandId::PlaylistClear,
+                CommandId::PlaylistSetShuffle,
+                CommandId::PlaylistSetRepeat,
+                CommandId::PlaylistSave,
+                CommandId::PlaylistLoad,
+            ]
+        }
+        "media.get-chapters / media.set-chapter / media.get-bookmarks / media.add-bookmark / media.remove-bookmark" =>
+        {
+            vec![
+                CommandId::MediaGetChapters,
+                CommandId::MediaSetChapter,
+                CommandId::MediaGetBookmarks,
+                CommandId::MediaAddBookmark,
+                CommandId::MediaRemoveBookmark,
+            ]
+        }
+        "playback.step-frame / tracks.set-video-track / tracks.set-audio-track / video.take-screenshot" =>
+        {
+            vec![
+                CommandId::PlaybackStepFrame,
+                CommandId::TracksSetVideoTrack,
+                CommandId::TracksSetAudioTrack,
+                CommandId::VideoTakeScreenshot,
+            ]
+        }
         "system.get-engine-info" => vec![CommandId::SystemGetEngineInfo],
         "system.list-commands" => vec![CommandId::SystemListCommands],
         "config.get-setting / config.set-setting" => {
@@ -416,12 +512,50 @@ mod tests {
         let ids = synopsis_catalog_ids();
         assert_eq!(
             ids.len(),
-            15,
-            "one per catalog-serving synopsis row (the settings row counts twice)"
+            47,
+            "one per catalog-serving synopsis row (the settings row counts twice, the audio and subtitle rows five times each, the FX10 rows thirteen + five + four)"
         );
         // Distinct by construction of the table; spot-pin two.
         assert!(ids.contains(&CommandId::SessionOpen));
         assert!(ids.contains(&CommandId::PlaybackSeek));
         assert!(ids.contains(&CommandId::ConfigSetSetting));
+        // The F1.1c audio-control row parses to its five catalog ids.
+        assert!(ids.contains(&CommandId::AudioSetVolume));
+        assert!(ids.contains(&CommandId::AudioGetVolume));
+        assert!(ids.contains(&CommandId::AudioSetMute));
+        assert!(ids.contains(&CommandId::AudioSetBalance));
+        assert!(ids.contains(&CommandId::AudioSetEq));
+        // The FX9-A01 subtitle row parses to its five catalog ids.
+        assert!(ids.contains(&CommandId::TracksSetSubtitleTrack));
+        assert!(ids.contains(&CommandId::SubtitleAddFile));
+        assert!(ids.contains(&CommandId::SubtitleSetSync));
+        assert!(ids.contains(&CommandId::SubtitleSetEncoding));
+        assert!(ids.contains(&CommandId::SubtitleSetScale));
+        // The FX10-A08 playlist row parses to its thirteen catalog ids.
+        assert!(ids.contains(&CommandId::PlaylistEnqueue));
+        assert!(ids.contains(&CommandId::PlaylistEnqueueMany));
+        assert!(ids.contains(&CommandId::PlaylistPlayItem));
+        assert!(ids.contains(&CommandId::PlaylistNext));
+        assert!(ids.contains(&CommandId::PlaylistPrev));
+        assert!(ids.contains(&CommandId::PlaylistSkip));
+        assert!(ids.contains(&CommandId::PlaylistRemove));
+        assert!(ids.contains(&CommandId::PlaylistMove));
+        assert!(ids.contains(&CommandId::PlaylistClear));
+        assert!(ids.contains(&CommandId::PlaylistSetShuffle));
+        assert!(ids.contains(&CommandId::PlaylistSetRepeat));
+        assert!(ids.contains(&CommandId::PlaylistSave));
+        assert!(ids.contains(&CommandId::PlaylistLoad));
+        // The FX10-A08 chapters/bookmarks row parses to its five ids.
+        assert!(ids.contains(&CommandId::MediaGetChapters));
+        assert!(ids.contains(&CommandId::MediaSetChapter));
+        assert!(ids.contains(&CommandId::MediaGetBookmarks));
+        assert!(ids.contains(&CommandId::MediaAddBookmark));
+        assert!(ids.contains(&CommandId::MediaRemoveBookmark));
+        // The FX10-A08 step-frame/track-select/screenshot row parses to
+        // its four ids.
+        assert!(ids.contains(&CommandId::PlaybackStepFrame));
+        assert!(ids.contains(&CommandId::TracksSetVideoTrack));
+        assert!(ids.contains(&CommandId::TracksSetAudioTrack));
+        assert!(ids.contains(&CommandId::VideoTakeScreenshot));
     }
 }

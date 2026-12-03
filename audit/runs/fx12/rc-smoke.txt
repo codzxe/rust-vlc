@@ -1,0 +1,12 @@
+# cmd: node scripts/rc-smoke-web.mjs http://127.0.0.1:4173/ <chromium-executable> (web-ui-browser-load re-run: ui/dist served by ./node_modules/.bin/vite preview --port 4173 --strictPort in the background; chromium discovered exactly as scripts/rc-smoke.sh:169-174 does)
+# started: 2026-11-30T15:17:21Z
+# scope: WEB evidence class ONLY — this receipt re-runs the baseline audit/runs/baseline/rc-smoke.txt sections 7-8 evidence class (§7 web-ui-build re-run landed separately at audit/runs/fx12/ui-build.txt — PASS; §8 web-ui-browser-load here). The engine sections 1-6 are NOT re-run — no cargo toolchain in this sandbox (command -v cargo -> empty; the full rc-smoke.sh preflight would exit 2 at its need-cargo check). The 2026-11-23 baseline's engine sections stand as history; engine output is never fabricated.
+# environment: node v24.22.3; chromium executable /home/z/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome (the chromium-1200-vs-pin drift bridged by the explicit executablePath, documented in scripts/rc-smoke-web.mjs:13-21); @playwright/test resolved from ui/node_modules (npm ci receipt: audit/runs/fx12/ui-npm-ci.txt, 259 packages, 2026-11-30T14:57:54Z)
+=== 8. web-ui-browser-load (vite preview + Playwright chromium) ===
+rc-smoke-web: loaded http://127.0.0.1:4173/
+rc-smoke-web: level-1 heading: "Player"
+rc-smoke-web: chromium: 143.0.7499.4
+rc-smoke-web: PASS (loaded, booted to the app surface, 0 page errors)
+web-ui-browser-load: PASS
+rc-smoke-web exit code: 0
+# finished: 2026-11-30T15:17:28Z (preview server killed: pkill -f 'vite preview' — no background process left)

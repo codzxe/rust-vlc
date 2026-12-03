@@ -2,7 +2,7 @@
 // Generator G1 (doc 07 §5.3): the typed settings surface for the UI.
 // Regenerate: `cargo xtask schema-gen` (idempotent; CI diffs with --check).
 //
-// 121 entries across 11 screen(s) (14 known areas). The value-bearing table
+// 129 entries across 11 screen(s) (14 known areas). The value-bearing table
 // (ui/src/generated/settings-schema.ts) lands with the settings framework
 // (card 4.E1); this ambient file fixes the type surface only.
 
@@ -47,8 +47,14 @@ export type SettingScreen =
 
 /** Canonical setting keys — globally unique (rule D2). */
 export type SettingKey =
+  | 'audio.balance'
   | 'audio.enable'
+  | 'audio.eq-high'
+  | 'audio.eq-low'
+  | 'audio.eq-mid'
+  | 'audio.eq-preamp'
   | 'audio.maximum-volume'
+  | 'audio.mute'
   | 'audio.night-mode'
   | 'audio.normalize-loudness'
   | 'audio.replay-gain'
@@ -166,6 +172,8 @@ export type SettingKey =
   | 'video.gamma'
   | 'video.hue'
   | 'video.saturation'
+  | 'video.screenshot-dir'
+  | 'video.screenshot-template'
   | 'video.start-fullscreen'
   | 'video.wallpaper'
 

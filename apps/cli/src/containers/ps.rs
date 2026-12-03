@@ -260,6 +260,7 @@ fn harvest_facts(demuxer: &PsDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "mpegps".to_string(),
+        chapters: Vec::new(),
     }
 }
 

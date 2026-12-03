@@ -176,6 +176,7 @@ fn harvest_facts(demuxer: &IvfDemuxer, tracks: &[Track]) -> MediaFacts {
         tracks: tracks.to_vec(),
         facts,
         container: "ivf".to_string(),
+        chapters: Vec::new(),
     }
 }
 

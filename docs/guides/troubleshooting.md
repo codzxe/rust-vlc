@@ -26,11 +26,34 @@ reason and next step there.
 
 **The file plays but I hear nothing / see no window**
 
-Expected in the current phase: audio output goes to the typed **null
-device** (ADR-005 — no real audio backend admitted; cpal is
-Lead-gated) and the desktop shell is the ADR-004 **skeleton** (no
-window). The engine really demuxes/decodes/synchronizes — watch the
-event stream, `time` and `info` in the CLI. This is the honest state,
+Expected in the current phase: on a default build the audio path goes
+to the **null backend** (instrumented with sample/frame counters —
+Devil-Fix wave FX3, 2026-11-25) — Devil-Fix wave FX4 (2026-11-26)
+wired the shipped **CLI host** to the backend factory (the cpal
+adapter when built with `backend-cpal`, the instrumented null backend
+otherwise; `--audio-backend`/`--no-audio` selection — FX4-A01/A06)
+and the volume/mute/balance/EQ verbs (FX4-A02), but the
+desktop/tauri GUI audio lanes are **pending verification** (FX4-A03/A04)
+and audibility on real hardware is **[VERIFY] pending the Windows CI
+run of the `audio-cpal-check` lane + a Windows release smoke** — and
+a `lumen` CLI session opens **no video window** by design (the CLI
+lane is headless; `decode-bench` is the frame-count oracle). The
+GUI's video lane is real in code and instrumented since Devil-Fix
+wave FX6 (2026-11-26, FIX-PLAN §3 F1.2): the canvas exists
+(`ui/src/components/player/MediaSurface.tsx:342`, `putImageData` —
+wave-15 finding 1), the mailbox is bounded with a documented drop
+policy, timestamp passthrough and produced/dropped counters (FX6-A01),
+the 10 ms ticker ships policy-aware with the counters surfaced
+(FX6-A02), the tauri frame channel is bounded with
+shipped/dropped-by-overflow counters (FX6-A03), and the UI surfaces the frame-lane counters the
+webview observes (presented/skipped; FX6-A05) — but frames
+actually watched by a user
+on Windows hardware are **[VERIFY] pending the Windows GUI run**
+(smoothness and 4K starvation included; `docs/KNOWN-LIMITS.md` §4).
+The engine really demuxes/decodes/synchronizes — watch the
+event stream, `time` and `info` in the CLI, and in the GUI the
+surfaced lane counters (presented/skipped; FX6-A05). This is the
+honest state,
 tracked in `docs/KNOWN-LIMITS.md` §4.
 
 **A claimed format still fails**
@@ -99,8 +122,19 @@ pinned sandbox chromium via an explicit `executablePath`
 **No audio device appears / device switching does nothing**
 
 Device *discovery* landed in wave 23 (hotplug events, `/discovery`
-UI, issue #42) but *output* is still the null device (ADR-005) —
-enumeration without audible sink. Known and tracked; see
+UI, issue #42). *Output* on a default build is still the null backend
+— enumeration without audible sink — **updated 2026-11-26 (Devil-Fix
+wave FX4, agent FX4-A07)**: the shipped **CLI host** now routes
+output through the backend factory — the cpal adapter when built with
+`backend-cpal`, the instrumented null backend otherwise (FX4-A01;
+`--audio-backend`/`--no-audio` selection flags, FX4-A06) — and the
+volume/mute/balance/EQ verbs are wired in the CLI lane (FX4-A02,
+closing wave-07's S2 "the entire user-facing volume/EQ/mute/balance
+surface is dead" finding there). The desktop/tauri GUI lanes are
+**pending verification** (FX4-A03/A04), and audibility on real
+hardware — including what `audio.set-device` would switch you to — is
+**[VERIFY] pending the Windows CI run of the `audio-cpal-check`
+lane + a Windows release smoke**. Known and tracked; see
 `docs/KNOWN-LIMITS.md` §4 and the device-discovery merge record
 (`d5611d1`).
 
@@ -109,8 +143,15 @@ enumeration without audible sink. Known and tracked; see
 It is: `features.hw-decode = false` in `product.toml` (rule F2 — the
 adapter lanes are compile-verified, the per-OS integration gate has
 not run; ADR-001). `playback.hw-decode-policy` therefore stays inert
-at `software-only`, and `engine-info` reports the truthful active
-decoder.
+at `software-only`. `engine-info`'s decoder list derives from the
+CLI's single decoder dispatch table (14 codec families — the one
+registry): `engine-info`, `decode-bench` and the `landed:` refusal
+string all report from it. Before that single-sourcing the list was a
+hardcoded two-entry understatement (mjpeg/pcm_s16le) while the same
+binary decoded H.264 + AAC end to end — the audit's four-registry
+story (engine-info 2 · refusal string 12 · bench "none" · dispatch
+16 arms/14 families; audit/final/CONTRADICTIONS.md C-002; W20-A02
+F-3, wave-13).
 
 ## Reporting
 

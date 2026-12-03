@@ -218,6 +218,22 @@ jobs:
         # with). The gate still never HARD-requires it.
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
+      - name: Install the ALSA dev packages (alsa-sys guard for --all-features)
+        # FX3-A01 admitted the optional cpal dep (backend-cpal, ADR-005
+        # amended 2026-11-25): this job's `--all-features` builds now
+        # resolve cpal's Linux host → alsa-sys, whose build.rs probes
+        # pkg-config for alsa.pc and dies exit 101 without libasound2-dev
+        # (record §R5's recorded class; the gate risk FX3-A07 flagged —
+        # a merge-blocking job must not depend on the runner image
+        # happening to ship ALSA headers). Same guard posture as
+        # tauri-check's webkit2gtk install: fail-closed, never `|| true`.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev pkg-config
+          pkg-config --exists alsa \
+            || { echo "::error::alsa still absent after install"; exit 1; }
+
       - name: "2. clippy (full_gate.sh #2)"
         if: always()
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -244,6 +260,22 @@ jobs:
       - name: "6. fuzz-registry (full_gate.sh #6; doc 04 §8.5)"
         if: always()
         run: bash scripts/fuzz_registry_check.sh
+
+      - name: "7. external-oracle hash check (scripts/oracle_check.sh; F0.5d)"
+        # W17-A04 F-001/F-002: the external-oracle verifier was wired into
+        # NOTHING — its permanently-red state was invisible to every gate.
+        # EXPECTED RED until FX6 pins the fixtures: 6 of 8 .avi/.mp4
+        # fixtures have no .oracle.sha256 sidecar and 15 media files sit
+        # outside the pinned {.avi,.mp4} perimeter, so oracle_check.sh
+        # exits 1 today (verified locally: 15 WARN lines + RESULT = FAIL).
+        # That is BY DESIGN: the gate must be able to fail, not be green.
+        # FX6 closes it the way the script's own header demands (sidecar +
+        # perimeter + UNSUPPORTED_MEDIA in one commit per family).
+        # No continue-on-error, no `|| true` on this step, ever.
+        # Prerequisites per the script's own header: ffmpeg (step 1 above
+        # installs it), sha256sum, awk (ubuntu-latest defaults).
+        if: always()
+        run: bash scripts/oracle_check.sh
 
   # ------------------------------------------------------------------------
   # G1/G6 schema validation (doc 10 §4.6; spec: doc 07 §3.4 + §9 C4).
@@ -405,6 +437,37 @@ jobs:
           echo "SKIP keymaps/default.toml: no keymap validator exists yet (doc 07 §7.3 vs doc 05 §8.1 path reconciliation is open question doc 07 §11 Q4)."
           echo "SKIP themes/: the theme-token pipeline exists (tokens-gen --check) but is outside card 1.E2's product+settings+feature-matrix scope — wire with the next G1 expansion."
           echo "SKIP profiles/, layouts/, plugin manifests: none of these files exist in the tree yet (doc 07 §9 C4 enumerates them for when they do)."
+
+  # ------------------------------------------------------------------------
+  # Status-truth drift gate (FIX-PLAN §4 F2.1 "one status layer";
+  # FX8-A01, 2026-11-26). The ONE status layer is
+  # docs/generated/status-truth.toml — emitted by
+  # scripts/quality/status_truth.py from the shipped decoder dispatch
+  # table, host verbs, and command catalog (parsed from SOURCE, never
+  # from docs; every other status document — matrix, compat-matrix,
+  # PARITY-REPORT, INFRA-BLOCKED — demotes to a consumer of this file:
+  # DEVIL-AUDIT-REPORT §5 #1). This job regenerates it and diffs
+  # against the committed copy: a hand-edited or drifted status fails
+  # the merge (the understatement paradox, DEVIL-AUDIT-REPORT §4 #5,
+  # ends here — a layer that drifts in both directions carries zero
+  # information). Gate: scripts/quality/status_truth_check.sh,
+  # fail-closed: 0 committed copy matches the source-derived truth /
+  # 1 DRIFT — regenerate with
+  # `python3 scripts/quality/status_truth.py > docs/generated/status-truth.toml`
+  # / 2 generator source-shape refusal (the status layer never
+  # understates). Every nonzero exit is red here — no `|| true`, no
+  # continue-on-error, ever. Python 3 stdlib only: no toolchain, no
+  # cargo, seconds of work (the same generated-artifact drift family
+  # as schema-validation above, but cheaper than all of them).
+  # ------------------------------------------------------------------------
+  status-truth:
+    name: status-truth (F2.1 — docs/generated/status-truth.toml drift gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: status-truth drift gate (regenerate + diff vs source; FX8-A01)
+        run: bash scripts/quality/status_truth_check.sh
 
   # ------------------------------------------------------------------------
   # Config propagation (doc 07 §9 C1-C5; MP §5 "config propagation test").
@@ -727,6 +790,20 @@ jobs:
           workspaces: |
             .
             apps/desktop-tauri
+      # F0.1 (FX1-A01, 2026-11-25): the merge gate compiles the FULL crate
+      # in normal build mode — lib + the real `lumen-tauri` bin (the GUI
+      # executable the release lane ships). `cargo test --all-targets`
+      # below compiles the lib and the bins with the test harness; the
+      # normal-profile binary this step produces is what the ldd smoke
+      # at the lane's tail asserts against, by construction instead of
+      # by whatever `cargo test` leaves in target/. This is the FIX-PLAN
+      # F0.1 acceptance command verbatim: the lane the "the crate
+      # compiles" claim rests on must build the app, not just the lib.
+      # (Regression catch for the E0425 class: app.rs:301 called the
+      # never-defined `spawn_session_pump` — lib and bin alike fail to
+      # resolve it; this step fails first, ahead of the test step.)
+      - name: Build the admission crate (lib + bin — the real GUI binary)
+        run: cargo build --manifest-path apps/desktop-tauri/Cargo.toml --locked
       - name: Test the admission crate (incl. the §7.4 anti-bypass audit)
         run: cargo test --manifest-path apps/desktop-tauri/Cargo.toml --locked --all-targets
       - name: Clippy the admission crate
@@ -764,12 +841,97 @@ jobs:
           # The launch half is the dispatch-only lane's by design
           # (tauri-launch.yml, xvfb; its header records the split).
           ls -l target/debug/lumen-tauri
-          missing=$(ldd target/debug/lumen-tauri | grep "not found" || true)
-          if [ -n "$missing" ]; then
+          # F2.3 (FX8-A02, 2026-11-26): the old
+          # `missing=$(ldd target/debug/lumen-tauri | grep "not found" || true)`
+          # could NEVER go red on a failing ldd — the `|| true` swallowed
+          # the whole pipeline, so an ldd that errored without printing a
+          # "not found" line minted a green "all dynamic dependencies
+          # resolve" (a gate that cannot fail; DEVIL-AUDIT-REPORT §5 #3).
+          # New shape, three fail-closed pieces: (a) ldd runs ALONE, its
+          # own exit code asserted first (the only honest basis for the
+          # "resolves" claim — a static or unreadable binary is red, not
+          # green-by-omission); (b) the scan reads the captured output,
+          # not a second ldd run; (c) grep's no-match exit 1 (no "not
+          # found" lines IS the healthy case) is consumed by the `if`,
+          # not by a `|| true`.
+          ldd_status=0
+          ldd target/debug/lumen-tauri > ldd-smoke.txt || ldd_status=$?
+          if [ "${ldd_status}" -ne 0 ]; then
+            echo "::error::ldd itself failed (exit ${ldd_status}) - the runtime link set cannot be asserted"
+            exit 1
+          fi
+          if grep -q "not found" ldd-smoke.txt; then
             echo "::error::unresolved dynamic dependencies:"
-            echo "$missing"
+            grep "not found" ldd-smoke.txt
             exit 1
           fi
           echo "ldd: all dynamic dependencies resolve"
           echo "--- the webview stack the admission binary links at runtime:"
-          ldd target/debug/lumen-tauri | grep -E "webkit2gtk|libgtk-3|libglib-2" | head -4
+          grep -E "webkit2gtk|libgtk-3|libglib-2" ldd-smoke.txt | head -4
+
+  # ------------------------------------------------------------------------
+  # F1.1 Route A audio compile oracle (ADR-005 / FX3-A01, 2026-11-25).
+  # The cpal admission puts the real adapter behind crate feature
+  # `backend-cpal` on crates/audio-output (optional dep cpal =0.18.2;
+  # docs/dependencies/records/cpal-0.18.2.md). That graph cannot be built
+  # by this sandbox or by any local lane: cpal's Linux host pulls
+  # alsa-sys, whose build.rs probes pkg-config for alsa.pc and dies
+  # (record §R5's recorded exit 101; no ALSA dev package, no audio
+  # device) — the record's own open item reads "[VERIFY-P0: not
+  # runnable here]". windows-latest closes that verify: cpal's Windows
+  # host is the pure-Rust `windows` crate service binding (record §R2/
+  # §R5), no system packages, no pkg-config, no device needed for
+  # `cargo check`. Same posture as tauri-check (F0.1/FX1-A01): the lane
+  # IS the compile proof for a graph this environment cannot build;
+  # device behavior stays with hardware verification lanes, this job
+  # compiles code only.
+  # ------------------------------------------------------------------------
+  audio-cpal-check:
+    name: audio-cpal-check (F1.1 Route A — cpal adapter compile, feature backend-cpal)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: toolchain
+        uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1 branch — matches rust-toolchain.toml
+      - name: Assert toolchain pin (rust-toolchain.toml == action == effective rustc)
+        run: |
+          pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          inst="${{ steps.toolchain.outputs.name }}"
+          eff="$(rustc --version | sed -n 's/^rustc \([^ ]*\) (.*)$/\1/p')"
+          echo "rust-toolchain.toml channel : ${pin}"
+          echo "workflow action installed    : ${inst}"
+          echo "effective rustc              : ${eff}"
+          if [ "${pin}" != "${inst}" ] || [ "${pin}" != "${eff}" ]; then
+            echo "::error::toolchain mismatch - bump the dtolnay/rust-toolchain ref in .github/workflows/ci.yml to match rust-toolchain.toml, and check for a RUSTUP_TOOLCHAIN override on the runner"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # The default (feature-OFF) build first: every other consumer
+      # compiles audio-output this way until FX4 turns the backend on, and
+      # no other ci.yml lane covers it — the gate/clippy lanes all run
+      # --all-features, i.e. feature-ON. The admission change must not
+      # break the OFF path (the FX3-A01 regression class).
+      - name: "1. Check audio-output, default features (the OFF path)"
+        run: cargo check -p audio-output --locked
+      # F1.1 Route A acceptance (FX3-A01): the merge gate compiles the
+      # cpal adapter with the feature ON — the command the "the adapter
+      # compiles" claim rests on (--locked per doc 11 §3.7 CI posture).
+      - name: "2. Check the cpal adapter (feature backend-cpal — the oracle)"
+        run: cargo check -p audio-output --features backend-cpal --locked
+      # Propagation through the CLI's dependency on audio-output: the
+      # dep/feature syntax turns the backend on inside lumen-cli's graph
+      # WITHOUT any [features] passthrough in apps/cli/Cargo.toml (FX4
+      # adds the named passthrough when it wires the host default).
+      - name: "3. Check the CLI with the backend enabled through it"
+        run: cargo check -p lumen-cli --features audio-output/backend-cpal --locked
+      - name: "4. Assert the feature really resolves cpal into the graph"
+        run: |
+          # Compiling green is not proof the feature did anything: an
+          # empty or renamed feature would compile the same. This asserts
+          # the optional dep actually entered the resolved graph, at the
+          # pinned version =0.18.2 (fail-closed, no `|| true`).
+          deps="$(cargo tree -p audio-output --features backend-cpal --locked --edges normal)"
+          echo "${deps}"
+          echo "${deps}" | grep -F 'cpal v0.18.2' \
+            || { echo "::error::backend-cpal did not resolve the optional dep cpal 0.18.2 into the graph"; exit 1; }
