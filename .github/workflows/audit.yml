@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cache audit tools (~/.cargo/bin)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin
           key: ${{ runner.os }}-audit-tools-${{ hashFiles('scripts/quality/00_install_tools.sh') }}
@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cache audit tools (~/.cargo/bin)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin
           key: ${{ runner.os }}-audit-tools-${{ hashFiles('scripts/quality/00_install_tools.sh') }}
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cache audit tools (~/.cargo/bin)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin
           key: ${{ runner.os }}-audit-tools-${{ hashFiles('scripts/quality/00_install_tools.sh') }}
@@ -196,7 +196,7 @@ jobs:
           fetch-depth: 0          # merge-base + --in-diff readiness
 
       - name: Cache audit tools (~/.cargo/bin)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin
           key: ${{ runner.os }}-audit-tools-${{ hashFiles('scripts/quality/00_install_tools.sh') }}
