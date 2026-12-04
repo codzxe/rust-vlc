@@ -28,12 +28,28 @@
 //! - **video**: an I420→RGBA host conversion (BT.601 full-range, the
 //!   JFIF equations — the renderer's v0 upload path is RGBA-only and
 //!   the color-conversion card has not landed; 2.D1's worklog named
-//!   this exact "converts upstream" slot) → the `PresentationScheduler`
+//!   this exact "converts upstream" slot) → the FX14-A03
+//!   colors-adjust application (the session's settings-derived
+//!   [`video_engine::AdjustParams`] over the converted RGBA rows —
+//!   identity until the five `video.*` picture keys say otherwise;
+//!   `crate::adjust_lane`) → the FX14-A04 geometry application (the
+//!   session's `video.set-crop`/`set-zoom` settings cropping then
+//!   scaling the rows before the subtitle compositing, the
+//!   `video.set-delay` PTS shift at the push, and the
+//!   `video.set-aspect-ratio` display extent the surface is resized
+//!   to — neutral is byte-identical; `crate::geometry_lane`) → the
+//!   `PresentationScheduler`
 //!   (2.C4) → the bounded `PresentationQueue` → the software `Renderer`
 //!   (2.D1) on a headless surface. RGBA-native frames pass through
 //!   unconverted. Since w31.1 an optional [`PresentTap`] mirrors every
 //!   request the renderer presents (the desktop's webview frame
 //!   channel; `None` in the pure CLI — byte-identical behavior).
+//! - **audio** (FX14-A04): the `audio.set-delay` seam — the verb's
+//!   value change arms a one-time shift of the ring's schedule at
+//!   [`accept_audio`] (a positive delta inserts silence ahead of the
+//!   staged future, bounded by the ring's free space and ramping
+//!   across accepts as the pump renders; a negative delta skips the
+//!   offset of incoming samples; `crate::geometry_lane`'s helpers).
 //! - **subtitles** (FX9-A03): [`SubtitleLane`] — external sidecar
 //!   files (srt/vtt/ass text through the session glyph pipeline;
 //!   pgs `.sup`/vobsub `.idx`+`.sub` bitmaps) plus the embedded PGS
@@ -63,7 +79,7 @@ use std::sync::{Arc, Mutex};
 use audio_engine::resample::RateResampler;
 use audio_engine::{AudioBuffer, AudioControls, AudioPipeline, PipelineSpec};
 use audio_output::null::{NullDevice, NullSink};
-use audio_output::{cpal_linked, NullBackend, NullConfig, NullStream};
+use audio_output::{NullBackend, NullConfig, NullStream, cpal_linked};
 use codec_api::{DecodeOutcome, Decoder, DecoderConfig, FrameSink, ThreadBudget};
 use codecs::audio::aac::AacDecoder;
 use codecs::audio::adpcm::AdpcmDecoder;
@@ -773,6 +789,10 @@ pub struct AudioLimb {
     /// window's injected time stamp — captured once, never re-derived
     /// per quantum).
     rate_hz: u32,
+    /// The sink's channel count (the FX14-A04 silence-insertion
+    /// frame shape — the ring's whole-frame unit at the sink's own
+    /// f32-interleaved vocabulary).
+    sink_channels: u32,
     /// The session's live master chain (FX3-A03's [`AudioControls`]):
     /// volume, mute, balance and the 3-band EQ, run over the mixed
     /// quantum at the seam below — the same stage order and the same
@@ -950,6 +970,46 @@ impl AudioLimb {
     /// `controls()` doc records is answered by surfacing it loudly).
     pub fn audio_controls(&mut self) -> &mut AudioControls {
         &mut self.controls
+    }
+
+    /// FX14-A04 (`audio.set-delay`): insert up to `frames` whole
+    /// silence frames into the ring ahead of the next staged content —
+    /// zero-valued samples at the sink's own f32-interleaved frame
+    /// shape, written in fixed whole-frame slices off one 4 KiB stack
+    /// buffer (bounded memory — the same posture the ring itself
+    /// takes). The ring's free space caps each call; the caller keeps
+    /// the remainder pending, so a delay beyond the ring's capacity
+    /// ramps across accepts as the pump renders. Answers the frames
+    /// actually inserted (0 when the ring is full or the shape is
+    /// degenerate — never an error: the ramp is the honest bound).
+    fn insert_silence(&mut self, frames: u64) -> u64 {
+        let frame_bytes = u64::from(self.sink_channels.saturating_mul(4));
+        if self.sink_channels == 0 || frames == 0 {
+            return 0;
+        }
+        // A fixed stack chunk sliced to a whole number of sink frames
+        // (any channel count a container parses divides it).
+        let chunk = [0u8; 4096];
+        let frames_per_chunk = u64::try_from(4096 / frame_bytes as usize).unwrap_or(u64::MAX);
+        if frames_per_chunk == 0 {
+            // A sink frame wider than the stack chunk (no container
+            // parses that wide) — nothing insertable at this shape; the
+            // budget stays pending, the loop never spins.
+            return 0;
+        }
+        let mut inserted = 0_u64;
+        while inserted < frames {
+            let take_frames = (frames - inserted).min(frames_per_chunk);
+            let take_bytes = usize::try_from(take_frames * frame_bytes).unwrap_or(0);
+            if self.sink.write_bytes(&chunk[..take_bytes]).is_err() {
+                // The ring is full — the bounded ramp's stop; the
+                // remainder stays pending for the next accept (the
+                // pump's renders open the space).
+                break;
+            }
+            inserted += take_frames;
+        }
+        inserted
     }
 
     /// [`AudioLimb::stage`]'s post-mix seam: deinterleave the mixed
@@ -1491,7 +1551,9 @@ impl SubtitleLane {
             return Err(host_error(
                 PipelineStage::Demux,
                 "cli.subtitle_sidecar_unsupported",
-                format!("no sidecar format dispatches `{path}` (landed: srt, vtt, ass/ssa, sup, idx)"),
+                format!(
+                    "no sidecar format dispatches `{path}` (landed: srt, vtt, ass/ssa, sup, idx)"
+                ),
             ));
         };
         let raw = std::fs::read(path).map_err(|err| {
@@ -1603,8 +1665,12 @@ impl SubtitleLane {
                 "the selected sidecar carries bitmap cues — no text encoding applies",
             ));
         }
-        let (payload, name) =
-            self.load_sidecar("<redecoded>", sidecar.format, &sidecar.raw, Some(canonical.as_str()))?;
+        let (payload, name) = self.load_sidecar(
+            "<redecoded>",
+            sidecar.format,
+            &sidecar.raw,
+            Some(canonical.as_str()),
+        )?;
         if payload.cue_count() == 0 {
             return Err(host_error(
                 PipelineStage::Present,
@@ -1886,12 +1952,22 @@ impl SubtitleLane {
                         format!("the WebVTT sidecar refused the load: {err}"),
                     )
                 })?;
-                Ok((SidecarPayload::Text { cues: document.cues }, name))
+                Ok((
+                    SidecarPayload::Text {
+                        cues: document.cues,
+                    },
+                    name,
+                ))
             }
             SidecarFormat::Ass => {
                 let (text, name) = decode_text(raw, encoding)?;
                 let document = subtitles::ass::parse(&text);
-                Ok((SidecarPayload::Text { cues: document.cues }, name))
+                Ok((
+                    SidecarPayload::Text {
+                        cues: document.cues,
+                    },
+                    name,
+                ))
             }
             SidecarFormat::Pgs => Ok((
                 SidecarPayload::Bitmap {
@@ -1909,10 +1985,7 @@ impl SubtitleLane {
                         format!("the VobSub pair refused the cue contract: {err}"),
                     )
                 })?;
-                Ok((
-                    SidecarPayload::Bitmap { cues },
-                    "binary".to_string(),
-                ))
+                Ok((SidecarPayload::Bitmap { cues }, "binary".to_string()))
             }
         }
     }
@@ -1923,10 +1996,9 @@ impl SubtitleLane {
     /// # Errors
     /// [`EngineError`] typed when the sibling is unreadable.
     fn vobsub_sub_bytes(&self, path: &str) -> Result<Vec<u8>, EngineError> {
-        let sibling = path.strip_suffix(".idx").map_or_else(
-            || format!("{path}.sub"),
-            |stem| format!("{stem}.sub"),
-        );
+        let sibling = path
+            .strip_suffix(".idx")
+            .map_or_else(|| format!("{path}.sub"), |stem| format!("{stem}.sub"));
         std::fs::read(&sibling).map_err(|err| {
             host_error(
                 PipelineStage::Demux,
@@ -2064,8 +2136,8 @@ fn render_text_cue(
     // runs keep their colour/decorations and split on newlines.
     let mut lines: Vec<Vec<TextFragment>> = Vec::new();
     let mut push_fragment = |text: &str,
-                              color: Option<subtitles::model::style::Color>,
-                              deco: &subtitles::font::GlyphDecorations| {
+                             color: Option<subtitles::model::style::Color>,
+                             deco: &subtitles::font::GlyphDecorations| {
         for (i, piece) in text.split('\n').enumerate() {
             while lines.len() <= i {
                 lines.push(Vec::new());
@@ -2099,8 +2171,13 @@ fn render_text_cue(
     // Rasterize every glyph once (D-2: no double strikes), measuring
     // the line widths as the pen advances.
     let mut widths: Vec<u64> = Vec::with_capacity(lines.len());
-    let mut rastered: Vec<Vec<(subtitles::font::GlyphMask, u32, subtitles::model::style::Color)>> =
-        Vec::with_capacity(lines.len());
+    let mut rastered: Vec<
+        Vec<(
+            subtitles::font::GlyphMask,
+            u32,
+            subtitles::model::style::Color,
+        )>,
+    > = Vec::with_capacity(lines.len());
     for fragments in &lines {
         let mut row = Vec::new();
         let mut width = 0_u64;
@@ -2168,16 +2245,14 @@ fn render_text_cue(
             pen += u64::from(*advance);
         }
     }
-    let bitmap =
-        subtitles::compositing::CueBitmap::from_rgba(width, height, baseline, rgba).map_err(
-            |err| {
-                host_error(
-                    PipelineStage::Present,
-                    "cli.subtitle_bitmap",
-                    format!("the rendered text box refused the bitmap contract: {err}"),
-                )
-            },
-        )?;
+    let bitmap = subtitles::compositing::CueBitmap::from_rgba(width, height, baseline, rgba)
+        .map_err(|err| {
+            host_error(
+                PipelineStage::Present,
+                "cli.subtitle_bitmap",
+                format!("the rendered text box refused the bitmap contract: {err}"),
+            )
+        })?;
     let layout = subtitles::srt::render::cue_layout(
         cue,
         extent,
@@ -2281,11 +2356,7 @@ fn text_size_px(extent: (u32, u32), scale: f32) -> u32 {
 /// [`EngineError`] typed for a label outside the vocabulary.
 fn canonical_encoding(label: &str) -> Result<String, EngineError> {
     let lowered = label.to_ascii_lowercase();
-    if [
-        "utf-8", "utf-8-bom", "utf-16le", "utf-16be", "windows-1252",
-    ]
-    .contains(&lowered.as_str())
-    {
+    if ["utf-8", "utf-8-bom", "utf-16le", "utf-16be", "windows-1252"].contains(&lowered.as_str()) {
         return Ok(lowered);
     }
     Err(host_error(
@@ -2541,6 +2612,13 @@ pub struct ConsumerState {
     /// the boundary's own semantics, like the scheduler's stale
     /// drops; never an error).
     pub audio_stale_dropped: u64,
+    /// FX14-A04 (`audio.set-delay`): the audio limb's delay execution
+    /// tracker — the delay already reflected in the ring's content
+    /// plus the two bounded budgets the last verb delta armed.
+    audio_delay: AudioDelayExec,
+    /// Audio frames the delay lane's skip consumed whole (the skip's
+    /// own counted drop — observable honesty, the floor gate's twin).
+    pub audio_delay_dropped: u64,
     /// The presented-frame tap (w31.1, lane `luf1-channel`): `None`
     /// in the pure CLI (the inert default — the CLI binary constructs
     /// no tap, byte-identical behavior); the desktop shell installs
@@ -2548,6 +2626,25 @@ pub struct ConsumerState {
     /// presents the renderer takes. Read per scheduler tick, so an
     /// install at ANY session state takes effect on the next pump.
     present_tap: Option<Arc<dyn PresentTap>>,
+}
+
+/// The `audio.set-delay` execution tracker (FX14-A04) — the seam's
+/// own state because the verb's value change is a ONE-TIME shift of
+/// the ring's schedule, never a per-accept re-arm: `applied_ms` is
+/// the delay already reflected in the ring's content, and the two
+/// budgets carry what the last change armed but the ring's free
+/// space / the incoming frames have not yet absorbed (the bounded
+/// ramp the lane's module doc records).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct AudioDelayExec {
+    /// The audio delay (ms) already reflected in the ring's content.
+    applied_ms: i64,
+    /// Whole sink frames of silence still to insert ahead of the
+    /// staged future (positive deltas).
+    insert_pending: u64,
+    /// Incoming-grid instants still to skip off the heads of future
+    /// audio frames (negative deltas).
+    skip_pending: u64,
 }
 
 impl ConsumerState {
@@ -2759,6 +2856,8 @@ impl CliFrameConsumer {
                 audio_written_at_change: 0,
                 audio_floor: GenerationId::FIRST,
                 audio_stale_dropped: 0,
+                audio_delay: AudioDelayExec::default(),
+                audio_delay_dropped: 0,
                 present_tap: None,
             }),
             facts,
@@ -2862,10 +2961,7 @@ impl CliFrameConsumer {
     /// # Errors
     /// [`EngineError`] — [`SubtitleLane::select_sidecar`]'s typed
     /// refusals.
-    pub fn subtitle_select_sidecar(
-        &self,
-        handle: Option<WireTrackId>,
-    ) -> Result<(), EngineError> {
+    pub fn subtitle_select_sidecar(&self, handle: Option<WireTrackId>) -> Result<(), EngineError> {
         let mut state = self.lock();
         let state = &mut *state;
         state.subtitles.select_sidecar(handle)
@@ -2886,7 +2982,7 @@ impl FrameConsumer for CliFrameConsumer {
         let mut state = self.lock();
         state.frames_accepted = state.frames_accepted.saturating_add(1);
         match frame {
-            Frame::Audio(audio) => accept_audio(&mut state, &audio),
+            Frame::Audio(audio) => accept_audio(&mut state, &audio, &self.facts),
             Frame::Video(video) => {
                 accept_video(&mut state, &video, track, &self.facts, &self.clock)
             }
@@ -2914,8 +3010,20 @@ impl FrameConsumer for CliFrameConsumer {
     }
 }
 
-/// Stage + mix + write one audio frame into the null ring.
-fn accept_audio(state: &mut ConsumerState, frame: &AudioFrame) -> Result<(), EngineError> {
+/// Stage + mix + write one audio frame into the null ring — with the
+/// FX14-A04 `audio.set-delay` seam at the accept/ring boundary: the
+/// lane's settings change arms a ONE-TIME delta (never a per-accept
+/// re-arm), the positive half inserts silence ahead of the staged
+/// future (bounded by the ring's free space; the remainder ramps
+/// across accepts as the pump renders — the bounded-ring semantics the
+/// lane's module doc records), the negative half skips the offset of
+/// incoming samples head-first. The neutral lane stages the frame
+/// byte-identically (one thread-local probe, zero budget).
+fn accept_audio(
+    state: &mut ConsumerState,
+    frame: &AudioFrame,
+    facts: &Arc<MediaFacts>,
+) -> Result<(), EngineError> {
     let Some(audio) = state.audio.as_mut() else {
         // The engine only wires limbs the wrapper's track list named;
         // an audio frame with no audio limb means the composition is
@@ -2945,10 +3053,59 @@ fn accept_audio(state: &mut ConsumerState, frame: &AudioFrame) -> Result<(), Eng
         state.audio_seen_gen = frame.generation;
         state.audio_written_at_change = audio.written_frames();
     }
+    // FX14-A04: the delay verbs' settings for THIS session — the value
+    // change since the last accept arms the one-time shift budget.
+    let settings = crate::geometry_lane::active_for(facts);
+    if settings.audio_delay_ms != state.audio_delay.applied_ms {
+        let delta_ms = settings.audio_delay_ms - state.audio_delay.applied_ms;
+        state.audio_delay.applied_ms = settings.audio_delay_ms;
+        if delta_ms > 0 {
+            // Positive: silence ahead of the staged future, sized at
+            // the clock's own rate (the ring's counter — the clock's
+            // truth source — runs through it, so the content behind
+            // the insertion lands exactly the delta later).
+            state.audio_delay.insert_pending = state.audio_delay.insert_pending.saturating_add(
+                crate::geometry_lane::delay_samples_at_rate(delta_ms, audio.rate_hz),
+            );
+        } else {
+            // Negative: skip the offset of incoming samples, sized at
+            // the incoming grid (the PTS arithmetic's own rate — the
+            // skip's remainder lands exactly the delta earlier).
+            state.audio_delay.skip_pending = state.audio_delay.skip_pending.saturating_add(
+                crate::geometry_lane::delay_samples_at_rate(-delta_ms, frame.format.rate),
+            );
+        }
+    }
+    // Serve the insert budget first: silence ahead of the staged
+    // future, bounded by the ring's free space — the remainder stays
+    // pending for the next accept (the pump's renders open space).
+    if state.audio_delay.insert_pending > 0 {
+        state.audio_delay.insert_pending -= audio.insert_silence(state.audio_delay.insert_pending);
+    }
+    // Then the skip budget: the incoming frame's head, whole or
+    // partial — a frame the skip consumes whole is the counted drop
+    // (never an error; the skip's own discipline).
+    if state.audio_delay.skip_pending > 0 {
+        let (remainder, skipped) =
+            crate::geometry_lane::skip_audio_head(frame, state.audio_delay.skip_pending);
+        state.audio_delay.skip_pending -= skipped;
+        return match remainder {
+            Some(remainder) => audio.stage(&remainder),
+            None => {
+                state.audio_delay_dropped = state.audio_delay_dropped.saturating_add(1);
+                Ok(())
+            }
+        };
+    }
     audio.stage(frame)
 }
 
-/// Convert (when needed) and schedule one video frame.
+/// Convert (when needed) and schedule one video frame — with the
+/// FX14-A04 geometry/delay application between the FX14-A03 adjust
+/// and the scheduler push (adjust transforms pixels, geometry
+/// crops/scales frames, the delay shifts the scheduling slot: the
+/// three lanes compose). The neutral geometry lane passes the frame
+/// through byte-identically (one thread-local probe per frame).
 fn accept_video(
     state: &mut ConsumerState,
     frame: &VideoFrame,
@@ -2956,6 +3113,68 @@ fn accept_video(
     facts: &Arc<MediaFacts>,
     clock: &Arc<MediaClock>,
 ) -> Result<(), EngineError> {
+    // FX14-A04: the geometry lane's settings for THIS session, read
+    // once per frame (neutral answers the pre-lane behavior
+    // byte-identically — the lane's own short-circuit).
+    let settings = crate::geometry_lane::active_for(facts);
+    // Convert to the renderer's upload vocabulary when needed. The
+    // limb's re-borrow is scoped AFTER the compositing pass below
+    // (the conversion and the compositing own the frame, the push
+    // owns the limb — the borrow contracts' guard relocation; the
+    // convert → adjust → geometry → composite → push order itself
+    // carries each lane's own contract).
+    let mut uploadable = match frame.format {
+        media_types::PixelFormat::Rgba8 | media_types::PixelFormat::Bgra8 => frame.clone(),
+        media_types::PixelFormat::I420 => convert_i420_to_rgba(frame)?,
+        media_types::PixelFormat::Nv12 | media_types::PixelFormat::Yuyv422 => {
+            return Err(host_error(
+                PipelineStage::Present,
+                "cli.pixel_format_unconverted",
+                format!(
+                    "pixel format {:?} needs the color-conversion card (first vertical: I420 + RGBA)",
+                    frame.format
+                ),
+            ));
+        }
+    };
+    // FX14-A03 (row `vfeat-colors-adjust`): the colors-adjust lane
+    // applies the session's settings-derived AdjustParams to the
+    // converted RGBA rows — after the conversion (the adjust math is
+    // RGB), before the subtitle compositing (picture adjustments
+    // belong to the video, not the overlay glyphs; the desktop tap
+    // inherits the adjusted pixels by construction). The neutral
+    // vector is the byte-identical passthrough (the lane's own
+    // short-circuit — one thread-local probe per frame).
+    crate::adjust_lane::apply_to(&mut uploadable, facts);
+    // FX14-A04 (the geometry lane): crop then zoom — VLC's order —
+    // over the adjusted rows (the source rectangle first, the display
+    // scaling second). A crop region holding no pixel is the counted
+    // drop (the lane's own discipline — the scheduler's
+    // unschedulable-drop shape, never a decode failure).
+    let Some(mut uploadable) = crate::geometry_lane::apply_frame_geometry(uploadable, &settings)
+    else {
+        state.frames_refused = state.frames_refused.saturating_add(1);
+        if let Some(video) = state.video.as_mut() {
+            video.refused = video.refused.saturating_add(1);
+        }
+        return Ok(());
+    };
+    // FX9-A03 (c): the subtitle lane composites the cues active at
+    // the frame's OWN pts onto the (adjusted, cropped) rows — one
+    // clock, the same timeline the scheduler holds the frame against
+    // (the desktop tap inherits the composited pixels by construction).
+    // The no-cue case leaves the bytes untouched. AHEAD of the delay
+    // shift below: the cue selection stays on the media timeline
+    // (the delay is the video limb's own presentation-schedule shift).
+    if let Stamp::Present(now) = uploadable.pts {
+        state.subtitles.composite_onto(&mut uploadable, now);
+    }
+    // FX14-A04 (`video.set-delay`): the video limb's scheduling slot —
+    // the frame's PTS shifted by the signed offset, so the scheduler's
+    // own PTS comparison presents it exactly the offset later (or
+    // earlier) against the session clock; a missing stamp is
+    // untouched (the lane's own contract).
+    let uploadable = crate::geometry_lane::delay_video_pts(uploadable, settings.video_delay_ms);
     if state.video.is_none() {
         let frame_ns = facts
             .fact_for(track)
@@ -2971,9 +3190,17 @@ fn accept_video(
                 ));
             }
         };
+        // The initial surface extent is the display extent the lane
+        // derives (FX14-A04): `Default` answers the processed frame's
+        // own size — exactly the pre-lane derivation (the decoded
+        // frame's size; the neutral geometry preserves it); a ratio
+        // override is height-preserving and the frame letter/
+        // pillarboxes into it through the renderer's own Fit placement.
+        let (extent_w, extent_h) =
+            crate::geometry_lane::display_extent(uploadable.size, settings.aspect);
         let extent = Extent2D {
-            width: frame.size.0,
-            height: frame.size.1,
+            width: extent_w,
+            height: extent_h,
         };
         let renderer = Renderer::new_headless(
             extent,
@@ -2983,7 +3210,7 @@ fn accept_video(
             },
         )
         .map_err(|err| err.to_engine_error())?;
-        let queue = PresentationQueue::with_generation(QUEUE_CAPACITY, frame.generation);
+        let queue = PresentationQueue::with_generation(QUEUE_CAPACITY, uploadable.generation);
         state.video = Some(VideoLimb {
             scheduler: PresentationScheduler::new(
                 cfg,
@@ -2997,36 +3224,29 @@ fn accept_video(
             refused: 0,
         });
     }
-    // Convert to the renderer's upload vocabulary when needed. The
-    // limb's re-borrow is scoped AFTER the compositing pass below
-    // (the conversion and the compositing own the frame, the push
-    // owns the limb — the borrow contracts' guard relocation; the
-    // convert → composite → push order itself is unchanged).
-    let mut uploadable = match frame.format {
-        media_types::PixelFormat::Rgba8 | media_types::PixelFormat::Bgra8 => frame.clone(),
-        media_types::PixelFormat::I420 => convert_i420_to_rgba(frame)?,
-        media_types::PixelFormat::Nv12 | media_types::PixelFormat::Yuyv422 => {
-            return Err(host_error(
-                PipelineStage::Present,
-                "cli.pixel_format_unconverted",
-                format!(
-                    "pixel format {:?} needs the color-conversion card (first vertical: I420 + RGBA)",
-                    frame.format
-                ),
-            ));
-        }
-    };
-    // FX9-A03 (c): the subtitle lane composites the cues active at
-    // the frame's OWN pts onto the converted RGBA rows — one clock,
-    // the same timeline the scheduler holds the frame against (the
-    // desktop tap inherits the composited pixels by construction).
-    // The no-cue case leaves the bytes untouched.
-    if let Stamp::Present(now) = uploadable.pts {
-        state.subtitles.composite_onto(&mut uploadable, now);
-    }
     let Some(video) = state.video.as_mut() else {
         return Ok(());
     };
+    // FX14-A04 (the aspect override): the surface extent the lane
+    // re-derives per frame — `Default` answers the processed frame's
+    // own size (the pre-lane behavior for a constant-size stream — a
+    // no-op resize), a ratio override or a processed-extent change
+    // (crop/zoom) resizes the headless surface. The renderer's own
+    // Fit placement letter/pillarboxes the frame into it; a resize
+    // refusal (a degenerate extent) degrades to the standing surface
+    // — never a decode failure (the present path's own posture).
+    {
+        let (derived_w, derived_h) =
+            crate::geometry_lane::display_extent(uploadable.size, settings.aspect);
+        if let Ok(current) = video.renderer.extent()
+            && (current.width, current.height) != (derived_w, derived_h)
+        {
+            let _ = video.renderer.resize(Extent2D {
+                width: derived_w,
+                height: derived_h,
+            });
+        }
+    }
     match video.scheduler.push(uploadable) {
         PushOutcome::Scheduled | PushOutcome::Inferred { .. } => Ok(()),
         PushOutcome::Held | PushOutcome::MissingDropped { .. } => Ok(()),
@@ -3439,6 +3659,7 @@ pub fn open_audio_session_for(
             pipeline,
             sink,
             rate_hz: sink_rate,
+            sink_channels: channels,
             controls: AudioControls::new(track_rate),
             seam: PostMixSeam {
                 resampler,

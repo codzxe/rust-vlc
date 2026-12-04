@@ -236,7 +236,10 @@ impl CliHost {
         // (e.g. paused after playback) answers at the first check —
         // the surface holds the last presented frame.
         let presented = self.pump_until(
-            |host| host.headless_accounting().is_some_and(|stats| stats.video_presented > 0),
+            |host| {
+                host.headless_accounting()
+                    .is_some_and(|stats| stats.video_presented > 0)
+            },
             PRESENT_PUMPS,
         );
         if !presented {

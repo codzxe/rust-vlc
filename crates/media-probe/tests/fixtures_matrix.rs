@@ -583,10 +583,11 @@ fn the_ladder_rungs_are_what_the_matrix_assumes() {
     // changes, this fails and the matrix above must be re-derived —
     // deliberately brittle, per AGENTS.md rule 5. The registry count:
     // the 2.A2 pair + the eight Phase-5 R3 rows + the four raw-ES
-    // rows (6.OPW-es: mp3, mp2, annexb, flac).
+    // rows (6.OPW-es: mp3, mp2, annexb, flac) + the ASF signature
+    // (FX14-A01's open lane — the 15th wired family).
     assert_eq!(
         media_probe::signature::ProbeRegistry::with_builtins().len(),
-        14
+        15
     );
     assert!(Confidence::from_score(95).must().meets(60));
     assert!(!Confidence::from_score(50).must().meets(60));

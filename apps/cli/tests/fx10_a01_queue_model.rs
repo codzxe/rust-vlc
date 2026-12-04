@@ -35,7 +35,9 @@ fn enqueue_item(name: &str) -> PlaylistEnqueueItem {
     }
 }
 
-/// The queue item `enqueue_item(name)` produces once assigned `id`.
+/// The queue item `enqueue_item(name)` produces once assigned `id`
+/// (a plain §2.9 enqueue carries no window start — FX14-A02's
+/// `start_ns` rides as `None` here).
 fn queue_item(id: u64, name: &str) -> QueueItem {
     QueueItem {
         id: PlaylistItemId(id),
@@ -43,6 +45,7 @@ fn queue_item(id: u64, name: &str) -> QueueItem {
             path: PathBuf::from(name),
         },
         title: Some(name.to_string()),
+        start_ns: None,
     }
 }
 
@@ -138,7 +141,10 @@ fn fx10_a01_move_reorders_and_refuses_out_of_range() {
     assert!(model.move_item(PlaylistItemId(3), 0));
     assert_eq!(ids(&model), vec![3, 2, 1]);
 
-    assert!(!model.move_item(PlaylistItemId(2), 3), "len 3 refuses index 3");
+    assert!(
+        !model.move_item(PlaylistItemId(2), 3),
+        "len 3 refuses index 3"
+    );
     assert_eq!(ids(&model), vec![3, 2, 1], "a refusal changes nothing");
     assert!(!model.move_item(PlaylistItemId(99), 0), "absent id refuses");
 
@@ -254,7 +260,11 @@ fn fx10_a01_advance_repeat_one_returns_same_item_both_flags() {
 fn fx10_a01_advance_off_shuffle_walks_permutation_then_none() {
     let mut model = three_items();
     model.set_shuffle(true);
-    assert_eq!(advanced_ids(&mut model, 3), vec![3, 1, 2], "the id-hash permutation");
+    assert_eq!(
+        advanced_ids(&mut model, 3),
+        vec![3, 1, 2],
+        "the id-hash permutation"
+    );
     assert_eq!(model.advance(), None, "the walk is exhausted — honest None");
     assert_eq!(
         ids(&model),
@@ -326,7 +336,10 @@ fn fx10_a01_previous_restart_then_rewind_boundaries() {
         Some(PlaylistItemId(2))
     );
     // Near start: zero (and negative) elapsed is a near-start rewind.
-    assert_eq!(model.previous(0).map(|item| item.id), Some(PlaylistItemId(1)));
+    assert_eq!(
+        model.previous(0).map(|item| item.id),
+        Some(PlaylistItemId(1))
+    );
     assert_eq!(model.current_id(), Some(PlaylistItemId(1)));
 
     // The first item near-start: nothing to rewind to, marker untouched.
@@ -363,14 +376,22 @@ fn fx10_a01_step_signed_offsets_stay_in_list() {
         model.play_item(PlaylistItemId(3)).map(|item| item.id),
         Some(PlaylistItemId(3))
     );
-    assert_eq!(model.step(1), None, "past the list end — no wrap, honest None");
+    assert_eq!(
+        model.step(1),
+        None,
+        "past the list end — no wrap, honest None"
+    );
     assert_eq!(
         model.step(0).map(|item| item.id),
         Some(PlaylistItemId(3)),
         "n = 0 is the current item"
     );
     assert_eq!(model.step(-2).map(|item| item.id), Some(PlaylistItemId(1)));
-    assert_eq!(model.step(-1), None, "before the list head — no wrap, honest None");
+    assert_eq!(
+        model.step(-1),
+        None,
+        "before the list head — no wrap, honest None"
+    );
     assert_eq!(model.current_id(), Some(PlaylistItemId(1)));
     assert_eq!(model.step(1).map(|item| item.id), Some(PlaylistItemId(2)));
     assert_eq!(model.current_id(), Some(PlaylistItemId(2)));

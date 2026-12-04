@@ -31,7 +31,7 @@
 //! product-config joins with the rebrand-propagation card]`.
 
 use commands::CommandId;
-use settings_schema::{GenTarget, generate_str};
+use settings_schema::{generate_str, GenTarget};
 
 /// The served subcommand rows: (verb, catalog id, one-line help).
 /// Source of truth for both `--help` and the REPL `help` verb; the
@@ -88,6 +88,11 @@ pub const SUBCOMMANDS: &[(&str, &str, &str)] = &[
         "step-frame <next|previous> | set-video-track <sel> | set-audio-track <sel> | screenshot <path> (machine mode)",
         "playback.step-frame / tracks.set-video-track / tracks.set-audio-track / video.take-screenshot",
         "the frame-step seek, the A/V switch flow, and the renderer readback (class A; the arrival truths stream as wire events)",
+    ),
+    (
+        "set-aspect-ratio <default|16:9> | set-crop <none|ratio|rect> | set-zoom <f> | video-set-delay <ms> | audio-set-delay <ms> (machine mode)",
+        "video.set-aspect-ratio / video.set-crop / video.set-zoom / video.set-delay / audio.set-delay",
+        "the session's geometry + A/V delay lane (crop/zoom/extent on the decoded frames, the PTS and ring schedule shifts; class S, answered with the applied truth)",
     ),
     (
         "engine-info",
@@ -365,6 +370,16 @@ fn catalog_ids(id: &str) -> Vec<CommandId> {
                 CommandId::VideoTakeScreenshot,
             ]
         }
+        "video.set-aspect-ratio / video.set-crop / video.set-zoom / video.set-delay / audio.set-delay" =>
+        {
+            vec![
+                CommandId::VideoSetAspectRatio,
+                CommandId::VideoSetCrop,
+                CommandId::VideoSetZoom,
+                CommandId::VideoSetDelay,
+                CommandId::AudioSetDelay,
+            ]
+        }
         "system.get-engine-info" => vec![CommandId::SystemGetEngineInfo],
         "system.list-commands" => vec![CommandId::SystemListCommands],
         "config.get-setting / config.set-setting" => {
@@ -512,8 +527,8 @@ mod tests {
         let ids = synopsis_catalog_ids();
         assert_eq!(
             ids.len(),
-            47,
-            "one per catalog-serving synopsis row (the settings row counts twice, the audio and subtitle rows five times each, the FX10 rows thirteen + five + four)"
+            52,
+            "one per catalog-serving synopsis row (the settings row counts twice, the audio and subtitle rows five times each, the FX10 rows thirteen + five + four, the FX14-A04 geometry row five)"
         );
         // Distinct by construction of the table; spot-pin two.
         assert!(ids.contains(&CommandId::SessionOpen));
@@ -557,5 +572,11 @@ mod tests {
         assert!(ids.contains(&CommandId::TracksSetVideoTrack));
         assert!(ids.contains(&CommandId::TracksSetAudioTrack));
         assert!(ids.contains(&CommandId::VideoTakeScreenshot));
+        // The FX14-A04 geometry/delay row parses to its five catalog ids.
+        assert!(ids.contains(&CommandId::VideoSetAspectRatio));
+        assert!(ids.contains(&CommandId::VideoSetCrop));
+        assert!(ids.contains(&CommandId::VideoSetZoom));
+        assert!(ids.contains(&CommandId::VideoSetDelay));
+        assert!(ids.contains(&CommandId::AudioSetDelay));
     }
 }

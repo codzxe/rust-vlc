@@ -66,6 +66,19 @@
 //!   `step` and a rewinding `previous` all set the current; the
 //!   queries (`current`, `current_id`, `items`, `summary`, the flag
 //!   read-backs) are pure.
+//! - **cue track windows** (FX14-A02, row 082 `plfmt-cue`): a window
+//!   row can be enqueued with its INDEX-01 start offset recorded on
+//!   the item ([`QueueItem::start_ns`], set through
+//!   [`QueueModel::enqueue_window`] — the music-file lane's
+//!   recording seam). HONEST DELIMIT, recorded-not-sought: the
+//!   offset is queue state only — the host lane's open path starts
+//!   playback at file start today (it hands the open no start time),
+//!   so no code seeks to it; and the live open/load lane enqueues
+//!   window rows through the §2.9 wire shape (`PlaylistEnqueueItem` —
+//!   source + title only), so live-queue window items carry `None`
+//!   until that wire/host bridge lands. The loader's
+//!   `load_cue_windows` (the playlist_files module) keeps the window
+//!   mapping real meanwhile.
 
 use std::collections::HashSet;
 
@@ -88,6 +101,20 @@ pub struct QueueItem {
     pub source: SourceSpec,
     /// Display title override.
     pub title: Option<String>,
+    /// The CUE track-window's INDEX-01 start offset, nanoseconds — the
+    /// music-file lane's RECORDING (FX14-A02, row `plfmt-cue`). `None`
+    /// on every plain §2.9 enqueue (its wire row carries no start).
+    ///
+    /// HONEST DELIMIT (recorded, not sought): carrying this offset is
+    /// queue state only — the host lane's open path starts playback at
+    /// file start today, so no code seeks to it; and the live
+    /// open/load lane enqueues window rows through the §2.9 wire
+    /// shape (`PlaylistEnqueueItem` — source + title only), so the
+    /// live queue's window items carry `None` until that bridge
+    /// lands. [`QueueModel::enqueue_window`] and the loader's
+    /// `load_cue_windows` (playlist_files) keep the mapping real and
+    /// testable meanwhile.
+    pub start_ns: Option<u64>,
 }
 
 /// The pure playlist queue model (§2.9) — see the module docs for
@@ -129,15 +156,35 @@ impl QueueModel {
     /// playlist lifetime (1-based, never reused). Enqueue never
     /// opens anything (catalog :333).
     pub fn enqueue(&mut self, item: PlaylistEnqueueItem) -> PlaylistItemId {
+        self.push_row(item.source, item.title, None)
+    }
+
+    /// Enqueue one CUE track-window row with its INDEX-01 start offset
+    /// RECORDED on the item (FX14-A02, the music-file lane's seam —
+    /// [`QueueItem::start_ns`] owns the recorded-not-sought delimit).
+    /// The returned id is the row's handle, exactly as [`Self::enqueue`]
+    /// assigns one: same counter, same never-reuse law.
+    pub fn enqueue_window(&mut self, item: PlaylistEnqueueItem, start_ns: u64) -> PlaylistItemId {
+        self.push_row(item.source, item.title, Some(start_ns))
+    }
+
+    /// The shared enqueue body: assign the next id, push the row.
+    /// Id-space exhaustion is unreachable in any real session;
+    /// saturating (not wrapping) keeps "never reused" honest
+    /// without a panic path.
+    fn push_row(
+        &mut self,
+        source: SourceSpec,
+        title: Option<String>,
+        start_ns: Option<u64>,
+    ) -> PlaylistItemId {
         let id = PlaylistItemId(self.next_id);
         self.items.push(QueueItem {
             id,
-            source: item.source,
-            title: item.title,
+            source,
+            title,
+            start_ns,
         });
-        // Id-space exhaustion is unreachable in any real session;
-        // saturating (not wrapping) keeps "never reused" honest
-        // without a panic path.
         self.next_id = self.next_id.saturating_add(1);
         id
     }

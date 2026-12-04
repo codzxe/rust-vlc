@@ -998,9 +998,32 @@ impl CliHost {
                 Err(error) => return Err(error),
             }
         }
+        // FX14-A05 (rows `network-auth`/`network-remote-playlists`):
+        // the SAME playlist-first try for an http(s) URL — `lumen
+        // open http://…/list.m3u` populates the queue through the
+        // network lane. The lane's not-a-playlist typed error IS the
+        // fallback signal above (a remote MEDIA url falls back to the
+        // ranged media open below, the file branch's own contract);
+        // every other lane refusal (transport weather, parse
+        // failures, the cap) is the user's to see.
+        if let commands::catalog::types::SourceSpec::Url { url } = &source {
+            if let Some(url) = crate::net_playlist::http_url(url) {
+                match crate::net_playlist::load_remote_playlist(url) {
+                    Ok(items) => return self.open_playlist_file_items(items),
+                    Err(error) if is_not_a_playlist_signal(&error) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
         let opened: OpenedMedia = open_source(&source, start_time_us, no_video, no_audio)?;
         let facts = Arc::new(opened.facts);
         let anchor_ns = opened.start_position_ns;
+        // FX14-A03 (row `vfeat-colors-adjust`): the colors-adjust lane
+        // reads the five `video.*` picture keys once per open — the
+        // settings snapshot the frame path's accept seam consumes
+        // (`adjust_lane`'s module docs own the semantics: a
+        // mid-session `config.set-setting` lands at the NEXT open).
+        crate::adjust_lane::configure(&facts, self.adjust_state_from_settings());
         // F0.3 (W13-A02 F-001): read the engine's own seek-capability
         // fact before the demuxer moves into the engine's
         // `SessionConfig` — the demuxer's declared `SeekSupport`, the
@@ -1208,9 +1231,7 @@ impl CliHost {
                         "no session open",
                     ));
                 };
-                let Some(chapter) =
-                    playback_engine::chapter_target(&facts.chapters, index)
-                else {
+                let Some(chapter) = playback_engine::chapter_target(&facts.chapters, index) else {
                     return Err(CommandError::new(
                         Stage::Session,
                         ErrorCode::NotFound,
@@ -1707,7 +1728,10 @@ impl CliHost {
         let sidecar_id = match selector {
             WireSelector::Id { id }
                 if self.consumer.as_ref().is_some_and(|consumer| {
-                    consumer.subtitle_sidecar_tracks().iter().any(|row| row.id == id)
+                    consumer
+                        .subtitle_sidecar_tracks()
+                        .iter()
+                        .any(|row| row.id == id)
                 }) =>
             {
                 Some(id)
@@ -1775,10 +1799,7 @@ impl CliHost {
     /// refusal ([`rejection_wire`] — e.g. an id this session does
     /// not have is `TrackNotFound`), or the bounded receipt wait
     /// expiring.
-    fn submit_subtitle_select(
-        &mut self,
-        selector: TrackSelector,
-    ) -> Result<(), CommandError> {
+    fn submit_subtitle_select(&mut self, selector: TrackSelector) -> Result<(), CommandError> {
         // FX10-A03: the generalized selector seam (the FX9-A01 shape
         // refactored onto [`CliHost::submit_selector_and_await`] —
         // one submit-await body for every selector command).
@@ -1848,7 +1869,10 @@ impl CliHost {
     /// monotonic host-side seq offset joins with the control-protocol
     /// card]`
     pub(crate) fn record_wire_event(&mut self, mut event: commands::WireEvent) {
-        event.seq = self.events.last().map_or(1, |last| last.seq.saturating_add(1));
+        event.seq = self
+            .events
+            .last()
+            .map_or(1, |last| last.seq.saturating_add(1));
         self.events.push(event);
     }
 
@@ -1895,7 +1919,10 @@ impl CliHost {
     /// # Errors
     /// Typed at the honest boundaries: no session (`not-ready`) and
     /// the lane's own typed refusal (mapped through [`wire_error`]).
-    pub(crate) fn subtitle_set_sync(&mut self, delta_ms: i64) -> Result<CommandResult, CommandError> {
+    pub(crate) fn subtitle_set_sync(
+        &mut self,
+        delta_ms: i64,
+    ) -> Result<CommandResult, CommandError> {
         let consumer = self.consumer.as_ref().ok_or_else(no_session_open)?;
         let delay_ms = consumer
             .subtitle_set_sync(delta_ms)
@@ -2090,8 +2117,7 @@ impl CliHost {
                 ErrorCode::OutOfRange,
                 format!(
                     "skip({n}) lands outside the list — the offset must stay within {}..{}",
-                    allowed.0,
-                    allowed.1
+                    allowed.0, allowed.1
                 ),
             )
             .with_detail("allowed_range", format!("{}..{}", allowed.0, allowed.1)));
@@ -2364,6 +2390,14 @@ impl CliHost {
     /// replace (the old current's id is gone) so the next navigation
     /// starts from the new head.
     ///
+    /// FX14-A05 (rows `network-auth`/`network-remote-playlists`): an
+    /// http(s) URL argument routes through the network lane — the
+    /// streaming crate's transport (client → challenge-first auth →
+    /// bounded retry) fetches the body, the loader's remote body door
+    /// parses it; every OTHER argument keeps the FILE loader verbatim
+    /// (its refusals — including the unreadable-file answer a
+    /// `ftp://` spelling takes — are unchanged).
+    ///
     /// The refusals are ALL user-facing here — the loader's
     /// not-a-playlist signal is the OPEN lane's fallback contract
     /// only; an explicit load of a non-playlist is the honest "not a
@@ -2374,7 +2408,10 @@ impl CliHost {
         path: std::path::PathBuf,
         append: bool,
     ) -> Result<CommandResult, CommandError> {
-        let items = crate::playlist_files::load_playlist_file(&path)?;
+        let items = match path.to_str().and_then(crate::net_playlist::http_url) {
+            Some(url) => crate::net_playlist::load_remote_playlist(url)?,
+            None => crate::playlist_files::load_playlist_file(&path)?,
+        };
         let ids = if append {
             self.queue.enqueue_many(items)
         } else {
@@ -2421,7 +2458,13 @@ impl CliHost {
         &mut self,
         id: PlaylistItemId,
     ) -> Result<CommandOutcome<CommandResult>, CommandError> {
-        let Some(item) = self.queue.items().iter().find(|entry| entry.id == id).cloned() else {
+        let Some(item) = self
+            .queue
+            .items()
+            .iter()
+            .find(|entry| entry.id == id)
+            .cloned()
+        else {
             return Err(CommandError::new(
                 Stage::Playlist,
                 ErrorCode::NotFound,

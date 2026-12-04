@@ -57,8 +57,8 @@ use media_types::ids::SourceUri;
 use media_types::packet::SharedBytes;
 use media_types::time::{Stamp, TimeBase, TimeSpan, Timestamp};
 use media_types::{EngineError, MediaKind, Track, TrackId};
-use playback_engine::{wire_error_code, wire_stage, QueuePlan};
-use plugin_api::{access::SourceStream, Access, DemuxEvent, Demuxer, SeekSupport};
+use playback_engine::{QueuePlan, wire_error_code, wire_stage};
+use plugin_api::{Access, DemuxEvent, Demuxer, SeekSupport, access::SourceStream};
 
 /// The product's queue packet caps — the `[limits]` figures
 /// product.toml ships (`queue_packets_audio = 1024`,

@@ -29,7 +29,7 @@
 
 [summary]
 catalog_commands = 69
-catalog_commands_wired = 47
+catalog_commands_wired = 52
 decoder_families = 15
 decoder_families_shipped = 15
 host_verbs = 39
@@ -38,137 +38,137 @@ host_verbs_wired = 35
 [[decoder_family]]
 name = "aac-lc"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:307"
+source = "apps/cli/src/pipeline_host.rs:323"
 
 [[decoder_family]]
 name = "adpcm"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:317"
+source = "apps/cli/src/pipeline_host.rs:333"
 
 [[decoder_family]]
 name = "alac"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:312"
+source = "apps/cli/src/pipeline_host.rs:328"
 
 [[decoder_family]]
 name = "av1"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:323"
+source = "apps/cli/src/pipeline_host.rs:339"
 
 [[decoder_family]]
 name = "dnxhd"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:345"
+source = "apps/cli/src/pipeline_host.rs:361"
 
 [[decoder_family]]
 name = "flac"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:272"
+source = "apps/cli/src/pipeline_host.rs:288"
 
 [[decoder_family]]
 name = "h264"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:365"
+source = "apps/cli/src/pipeline_host.rs:381"
 
 [[decoder_family]]
 name = "mjpeg"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:261"
+source = "apps/cli/src/pipeline_host.rs:277"
 
 [[decoder_family]]
 name = "mp2"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:285"
+source = "apps/cli/src/pipeline_host.rs:301"
 
 [[decoder_family]]
 name = "mp3"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:280"
+source = "apps/cli/src/pipeline_host.rs:296"
 
 [[decoder_family]]
 name = "opus"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:295"
+source = "apps/cli/src/pipeline_host.rs:311"
 
 [[decoder_family]]
 name = "pcm"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:380"
+source = "apps/cli/src/pipeline_host.rs:396"
 
 [[decoder_family]]
 name = "pgssub"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:375"
+source = "apps/cli/src/pipeline_host.rs:391"
 
 [[decoder_family]]
 name = "vorbis"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:290"
+source = "apps/cli/src/pipeline_host.rs:306"
 
 [[decoder_family]]
 name = "vp9"
 shipped = true
-source = "apps/cli/src/pipeline_host.rs:332"
+source = "apps/cli/src/pipeline_host.rs:348"
 
 [[host_verb]]
 name = "audio_get_volume"
 wired = true
-source = "apps/cli/src/host.rs:1553"
+source = "apps/cli/src/host.rs:1574"
 
 [[host_verb]]
 name = "audio_set_balance"
 wired = true
-source = "apps/cli/src/host.rs:1599"
+source = "apps/cli/src/host.rs:1620"
 
 [[host_verb]]
 name = "audio_set_eq"
 wired = true
-source = "apps/cli/src/host.rs:1634"
+source = "apps/cli/src/host.rs:1655"
 
 [[host_verb]]
 name = "audio_set_muted"
 wired = true
-source = "apps/cli/src/host.rs:1571"
+source = "apps/cli/src/host.rs:1592"
 
 [[host_verb]]
 name = "audio_set_volume"
 wired = true
-source = "apps/cli/src/host.rs:1531"
+source = "apps/cli/src/host.rs:1552"
 
 [[host_verb]]
 name = "command_listings"
 wired = true
-source = "apps/cli/src/host.rs:2889"
+source = "apps/cli/src/host.rs:2932"
 
 [[host_verb]]
 name = "current_time"
 wired = true
-source = "apps/cli/src/host.rs:1484"
+source = "apps/cli/src/host.rs:1505"
 
 [[host_verb]]
 name = "dispatch_seek"
 wired = true
-source = "apps/cli/src/host.rs:1174"
+source = "apps/cli/src/host.rs:1197"
 
 [[host_verb]]
 name = "duration"
 wired = true
-source = "apps/cli/src/host.rs:1466"
+source = "apps/cli/src/host.rs:1487"
 
 [[host_verb]]
 name = "engine_info"
 wired = true
-source = "apps/cli/src/host.rs:2852"
+source = "apps/cli/src/host.rs:2895"
 
 [[host_verb]]
 name = "media_info"
 wired = true
-source = "apps/cli/src/host.rs:1419"
+source = "apps/cli/src/host.rs:1440"
 
 [[host_verb]]
 name = "media_lane"
 wired = false
-source = "apps/cli/src/host.rs:1858"
+source = "apps/cli/src/host.rs:1882"
 
 [[host_verb]]
 name = "open_session"
@@ -178,67 +178,67 @@ source = "apps/cli/src/host.rs:958"
 [[host_verb]]
 name = "playlist_clear"
 wired = true
-source = "apps/cli/src/host.rs:2232"
+source = "apps/cli/src/host.rs:2258"
 
 [[host_verb]]
 name = "playlist_enqueue"
 wired = true
-source = "apps/cli/src/host.rs:1950"
+source = "apps/cli/src/host.rs:1977"
 
 [[host_verb]]
 name = "playlist_enqueue_many"
 wired = true
-source = "apps/cli/src/host.rs:1963"
+source = "apps/cli/src/host.rs:1990"
 
 [[host_verb]]
 name = "playlist_load"
 wired = true
-source = "apps/cli/src/host.rs:2372"
+source = "apps/cli/src/host.rs:2406"
 
 [[host_verb]]
 name = "playlist_move"
 wired = true
-source = "apps/cli/src/host.rs:2183"
+source = "apps/cli/src/host.rs:2209"
 
 [[host_verb]]
 name = "playlist_next"
 wired = true
-source = "apps/cli/src/host.rs:2009"
+source = "apps/cli/src/host.rs:2036"
 
 [[host_verb]]
 name = "playlist_play_item"
 wired = true
-source = "apps/cli/src/host.rs:1988"
+source = "apps/cli/src/host.rs:2015"
 
 [[host_verb]]
 name = "playlist_prev"
 wired = true
-source = "apps/cli/src/host.rs:2036"
+source = "apps/cli/src/host.rs:2063"
 
 [[host_verb]]
 name = "playlist_remove"
 wired = true
-source = "apps/cli/src/host.rs:2124"
+source = "apps/cli/src/host.rs:2150"
 
 [[host_verb]]
 name = "playlist_save"
 wired = true
-source = "apps/cli/src/host.rs:2278"
+source = "apps/cli/src/host.rs:2304"
 
 [[host_verb]]
 name = "playlist_set_repeat"
 wired = true
-source = "apps/cli/src/host.rs:2252"
+source = "apps/cli/src/host.rs:2278"
 
 [[host_verb]]
 name = "playlist_set_shuffle"
 wired = true
-source = "apps/cli/src/host.rs:2241"
+source = "apps/cli/src/host.rs:2267"
 
 [[host_verb]]
 name = "playlist_skip"
 wired = true
-source = "apps/cli/src/host.rs:2066"
+source = "apps/cli/src/host.rs:2093"
 
 [[host_verb]]
 name = "receipt_outcome"
@@ -248,27 +248,27 @@ source = "apps/cli/src/host.rs:937"
 [[host_verb]]
 name = "record_wire_event"
 wired = false
-source = "apps/cli/src/host.rs:1850"
+source = "apps/cli/src/host.rs:1871"
 
 [[host_verb]]
 name = "session_closed"
 wired = true
-source = "apps/cli/src/host.rs:1152"
+source = "apps/cli/src/host.rs:1175"
 
 [[host_verb]]
 name = "set_subtitle_track"
 wired = true
-source = "apps/cli/src/host.rs:1698"
+source = "apps/cli/src/host.rs:1719"
 
 [[host_verb]]
 name = "setting_get"
 wired = true
-source = "apps/cli/src/host.rs:2492"
+source = "apps/cli/src/host.rs:2535"
 
 [[host_verb]]
 name = "setting_set"
 wired = true
-source = "apps/cli/src/host.rs:2516"
+source = "apps/cli/src/host.rs:2559"
 
 [[host_verb]]
 name = "submit_and_await"
@@ -278,32 +278,32 @@ source = "apps/cli/src/host.rs:922"
 [[host_verb]]
 name = "submit_selector_and_await"
 wired = false
-source = "apps/cli/src/host.rs:1815"
+source = "apps/cli/src/host.rs:1836"
 
 [[host_verb]]
 name = "subtitle_add_file"
 wired = true
-source = "apps/cli/src/host.rs:1874"
+source = "apps/cli/src/host.rs:1898"
 
 [[host_verb]]
 name = "subtitle_set_encoding"
 wired = true
-source = "apps/cli/src/host.rs:1914"
+source = "apps/cli/src/host.rs:1941"
 
 [[host_verb]]
 name = "subtitle_set_scale"
 wired = true
-source = "apps/cli/src/host.rs:1933"
+source = "apps/cli/src/host.rs:1960"
 
 [[host_verb]]
 name = "subtitle_set_sync"
 wired = true
-source = "apps/cli/src/host.rs:1898"
+source = "apps/cli/src/host.rs:1922"
 
 [[host_verb]]
 name = "track_info_wire_host"
 wired = false
-source = "apps/cli/src/host.rs:2642"
+source = "apps/cli/src/host.rs:2685"
 
 [[catalog_command]]
 name = "AudioGetBalance"
@@ -338,7 +338,7 @@ source = "crates/commands/src/catalog/command.rs:219"
 [[catalog_command]]
 name = "AudioSetDelay"
 id = "audio.set-delay"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:207"
 
 [[catalog_command]]
@@ -686,19 +686,19 @@ source = "crates/commands/src/catalog/command.rs:156"
 [[catalog_command]]
 name = "VideoSetAspectRatio"
 id = "video.set-aspect-ratio"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:266"
 
 [[catalog_command]]
 name = "VideoSetCrop"
 id = "video.set-crop"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:272"
 
 [[catalog_command]]
 name = "VideoSetDelay"
 id = "video.set-delay"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:284"
 
 [[catalog_command]]
@@ -710,7 +710,7 @@ source = "crates/commands/src/catalog/command.rs:260"
 [[catalog_command]]
 name = "VideoSetZoom"
 id = "video.set-zoom"
-wired = false
+wired = true
 source = "crates/commands/src/catalog/command.rs:278"
 
 [[catalog_command]]

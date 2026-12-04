@@ -19,6 +19,7 @@
 //! carrying whatever is known — the best hit's format name, the
 //! sniffed bytes, the source hints. Never a guess presented as fact.
 
+mod asf;
 mod avi;
 mod es;
 mod mp4;
@@ -27,6 +28,7 @@ mod phase5;
 use media_types::EngineError;
 use plugin_api::manifest::DEFAULT_PRIORITY_BUILTIN;
 
+pub use asf::AsfSignature;
 pub use avi::AviSignature;
 pub use es::{AnnexbSignature, FlacSignature, Mp2Signature, Mp3Signature};
 pub use mp4::Mp4Signature;
@@ -126,9 +128,13 @@ impl ProbeRegistry {
     /// container whose demuxer card landed in waves 4–7, plus the
     /// raw elementary-stream family (card 6.OPW-es): MPEG audio in
     /// both probeable layers (MP3 Layer III, MP2 Layer II),
-    /// Annex-B H.264/HEVC and native FLAC.
+    /// Annex-B H.264/HEVC and native FLAC, and the ASF signature
+    /// (FX14-A01, REALITY-RESCORE row 007 `container-asf`: the demux
+    /// crate's tested ASF walk gains its shipped consumer lane — the
+    /// `asf` probe id the open path routes on).
     pub fn with_builtins() -> ProbeRegistry {
         let mut registry = ProbeRegistry::empty();
+        registry.register(Box::new(AsfSignature), DEFAULT_PRIORITY_BUILTIN);
         registry.register(Box::new(AviSignature), DEFAULT_PRIORITY_BUILTIN);
         registry.register(Box::new(Mp4Signature), DEFAULT_PRIORITY_BUILTIN);
         registry.register(Box::new(WavSignature), DEFAULT_PRIORITY_BUILTIN);
@@ -463,8 +469,9 @@ mod tests {
         // 2.A2's first-vertical pair + the eight Phase-5 R3 rows
         // (card 5.R3-REG): wav, aiff, ogg, matroska, adts, mpegts,
         // mpegps, ivf + the four raw-ES rows (card 6.OPW-es): mp3,
-        // mp2, annexb, flac.
-        assert_eq!(r.len(), 14);
+        // mp2, annexb, flac + the ASF row (FX14-A01, row 007 — the
+        // demux crate's ASF walk's consumer lane).
+        assert_eq!(r.len(), 15);
     }
 
     /// The MPEG-TS packet stride (188), mirroring phase5's own

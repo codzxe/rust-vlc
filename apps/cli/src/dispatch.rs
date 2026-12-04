@@ -92,6 +92,11 @@ pub const SERVED: &[CommandId] = &[
     CommandId::TracksSetVideoTrack,
     CommandId::TracksSetAudioTrack,
     CommandId::VideoTakeScreenshot,
+    CommandId::VideoSetAspectRatio,
+    CommandId::VideoSetCrop,
+    CommandId::VideoSetZoom,
+    CommandId::VideoSetDelay,
+    CommandId::AudioSetDelay,
     CommandId::SystemGetEngineInfo,
     CommandId::SystemListCommands,
     CommandId::ConfigGetSetting,
@@ -221,9 +226,9 @@ fn route(
         Command::SubtitleSetEncoding { encoding } => Ok(CommandOutcome::Completed(
             host.subtitle_set_encoding(encoding)?,
         )),
-        Command::SubtitleSetScale { scale } => Ok(CommandOutcome::Completed(
-            host.subtitle_set_scale(*scale)?,
-        )),
+        Command::SubtitleSetScale { scale } => {
+            Ok(CommandOutcome::Completed(host.subtitle_set_scale(*scale)?))
+        }
         // ---- the playlist verbs (§2.9 — FX10-A03, the queue lane over
         // FX10-A01's model; class S for the model edits — the answer is
         // the queue's own read-back (ids from its counter, the applied
@@ -239,9 +244,7 @@ fn route(
         Command::PlaylistNext => host.playlist_next(),
         Command::PlaylistPrev => host.playlist_prev(),
         Command::PlaylistSkip { n } => host.playlist_skip(*n),
-        Command::PlaylistRemove { id } => Ok(CommandOutcome::Completed(
-            host.playlist_remove(*id)?,
-        )),
+        Command::PlaylistRemove { id } => Ok(CommandOutcome::Completed(host.playlist_remove(*id)?)),
         Command::PlaylistMove { id, to_index } => Ok(CommandOutcome::Completed(
             host.playlist_move(*id, *to_index)?,
         )),
@@ -249,9 +252,9 @@ fn route(
         Command::PlaylistSetShuffle { enabled } => Ok(CommandOutcome::Completed(
             host.playlist_set_shuffle(*enabled)?,
         )),
-        Command::PlaylistSetRepeat { mode } => Ok(CommandOutcome::Completed(
-            host.playlist_set_repeat(*mode)?,
-        )),
+        Command::PlaylistSetRepeat { mode } => {
+            Ok(CommandOutcome::Completed(host.playlist_set_repeat(*mode)?))
+        }
         Command::PlaylistSave { path, format } => Ok(CommandOutcome::Completed(
             host.playlist_save(path.clone(), *format)?,
         )),
@@ -268,9 +271,9 @@ fn route(
         Command::MediaAddBookmark { time, label } => Ok(CommandOutcome::Completed(
             host.media_add_bookmark(time.0, label.clone())?,
         )),
-        Command::MediaRemoveBookmark { id } => Ok(CommandOutcome::Completed(
-            host.media_remove_bookmark(*id)?,
-        )),
+        Command::MediaRemoveBookmark { id } => {
+            Ok(CommandOutcome::Completed(host.media_remove_bookmark(*id)?))
+        }
         // ---- the playback lane (§2.4/§2.5/§2.7 — FX10-A05: the
         // frame-step seek composition, the seven-step A/V switch flow,
         // and the renderer readback — all class A, the arrival truth
@@ -279,6 +282,27 @@ fn route(
         Command::TracksSetVideoTrack { selector } => host.tracks_set_video_track(*selector),
         Command::TracksSetAudioTrack { selector } => host.tracks_set_audio_track(*selector),
         Command::VideoTakeScreenshot { path } => host.video_take_screenshot(path.clone()),
+        // ---- the geometry/delay verbs (§2.6/§2.7 — FX14-A04, the
+        // geometry lane: class-S set-verbs answering the catalog's own
+        // applied payloads; the settings ride the lane's per-session
+        // store and the execution half applies them at the pipeline's
+        // accept seams — crop/zoom/extent on the video frames, the PTS
+        // and ring shifts on the schedule) ----
+        Command::VideoSetAspectRatio { ratio } => Ok(CommandOutcome::Completed(
+            host.video_set_aspect_ratio(*ratio)?,
+        )),
+        Command::VideoSetCrop { crop } => {
+            Ok(CommandOutcome::Completed(host.video_set_crop(*crop)?))
+        }
+        Command::VideoSetZoom { factor } => {
+            Ok(CommandOutcome::Completed(host.video_set_zoom(*factor)?))
+        }
+        Command::VideoSetDelay { delay_ms } => {
+            Ok(CommandOutcome::Completed(host.video_set_delay(*delay_ms)?))
+        }
+        Command::AudioSetDelay { delay_ms } => {
+            Ok(CommandOutcome::Completed(host.audio_set_delay(*delay_ms)?))
+        }
         Command::SystemGetEngineInfo => Ok(CommandOutcome::Completed(CommandResult::EngineInfo {
             info: crate::host::engine_info(),
         })),
@@ -497,12 +521,13 @@ mod tests {
     /// The served table and the help synopsis are the same set — the
     /// two cannot drift (the card's own cross-check). FX10's registrar
     /// set grew the table 25 → 47 (13 playlist + 5 media + the
-    /// step-frame/track-select/screenshot four).
+    /// step-frame/track-select/screenshot four); FX14-A04's geometry
+    /// lane grew it 47 → 52 (the five geometry/delay verbs).
     #[test]
     fn served_table_matches_the_help_synopsis() {
         let synopsis = crate::help::synopsis_catalog_ids();
         let served = SERVED.to_vec();
-        assert_eq!(served.len(), 47, "the served set's FX10 size");
+        assert_eq!(served.len(), 52, "the served set's FX14-A04 size");
         assert_eq!(synopsis.len(), served.len(), "synopsis rows vs SERVED");
         for id in served {
             assert!(synopsis.contains(&id), "{id} missing from --help");

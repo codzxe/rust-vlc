@@ -23,7 +23,9 @@
 //!   Phase-5 R3 consolidation rows (card 5.R3-REG): WAV, AIFF, Ogg,
 //!   Matroska/WebM, ADTS/ADIF, MPEG-TS, MPEG-PS and IVF — every
 //!   landed container, magic-anchored, mirror-pinned to its
-//!   demuxer's own probe gate by the round-trip suite.
+//!   demuxer's own probe gate by the round-trip suite — and the ASF
+//!   signature (FX14-A01, row 007: the demux crate's tested ASF
+//!   walk's consumer lane, the `asf` format id).
 //! - [`contract`] — the instrumented [`CountingSource`] and the
 //!   executable probe-side contract (depth bound, position restore)
 //!   for this crate's tests, the engine wiring tests and the doc 06

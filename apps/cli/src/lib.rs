@@ -44,9 +44,10 @@
 //!   crates, one machine-parseable BENCH line.
 //! - [`containers`] — THE container-host registry (6.OPW-PREP): the
 //!   post-probe format dispatch — one `containers/<fmt>.rs` per wired
-//!   family (15 probe-id arms today: 14 real demuxers plus the honest
-//!   raw-flac refusal; no `asf` arm — audit/final/CONTRADICTIONS.md
-//!   C-009), the honest typed refusal for the rest.
+//!   family (16 probe-id arms today: 15 real demuxer lanes plus the
+//!   honest raw-flac refusal — the `asf` arm landed FX14-A01, closing
+//!   C-009: the demux crate's stranded ASF walk is reachable through
+//!   the open path), the honest typed refusal for the rest.
 //! - [`host`]     — the [`host::CliHost`]: owns the `Engine`, pumps it
 //!   (the host's poll IS the session thread, 2.C2's invariant S1),
 //!   correlates receipts to requests, records events and state
@@ -55,6 +56,18 @@
 //!   playlist FILE open branch, and the Ended edge's auto-advance) and
 //!   the A04/A05 interlock seams (`media_lane`, `record_wire_event`,
 //!   `submit_selector_and_await`).
+//! - [`adjust_lane`] — the colors-adjust settings consumer (FX14-A03,
+//!   row `vfeat-colors-adjust`): the five `video.*` picture keys read
+//!   once per open into the engine's `AdjustParams`, applied to the
+//!   converted RGBA frames at the accept seam (identity until the
+//!   keys say otherwise).
+//! - [`geometry_lane`] — the geometry/delay verb lane (FX14-A04, rows
+//!   `vfeat-aspect-ratio`/`vfeat-crop`/`vfeat-zoom-scale` +
+//!   `playback-av-sync`'s delay half): the five `video.set-*`/
+//!   `audio.set-delay` verbs over a per-session settings store, with
+//!   the pure crop/zoom/extent/delay helpers the pipeline's accept
+//!   seams apply (crop/zoom before the subtitle compositing, the PTS
+//!   and ring shifts at the push seams; neutral is byte-identical).
 //! - [`queue`]     — the playlist queue model (FX10-A01): the pure
 //!   list semantics behind the 13 `playlist.*` verbs — ids, order,
 //!   remove/move/clear, and the shuffle/repeat advancement truth the
@@ -71,6 +84,13 @@
 //!   per-format parse → catalog enqueue items — the loader behind
 //!   `playlist.load` and the open lane's playlist-first branch (the
 //!   not-a-playlist typed error IS the open lane's fallback signal).
+//! - [`net_playlist`] — the network playlist lane (FX14-A05, rows
+//!   `network-auth`/`network-remote-playlists`): the fetch half
+//!   behind `playlist.load http://…` and the open lane's URL branch —
+//!   the streaming crate's transport (ureq client → the challenge-
+//!   first auth wrapper → the bounded retry ladder) fetching the body
+//!   the loader's remote body door parses (the four format arms, the
+//!   URL-resolved locations).
 //! - [`dispatch`] — [`dispatch::lumen_dispatch`]: the one entry; the
 //!   served-command table and the honest typed refusals for the rest
 //!   of the catalog.
@@ -102,17 +122,20 @@
 //!   validator's own wire formats — see `Cargo.toml`'s header for the
 //!   ARCH-5 rationale.
 
+pub mod adjust_lane;
 pub mod bench;
 pub mod containers;
 pub mod demux_host;
 pub mod dispatch;
 pub mod exit;
+pub mod geometry_lane;
 pub mod help;
 pub mod host;
 pub mod media_lane;
+pub mod net_playlist;
 pub mod parse;
-pub mod playback_lane;
 pub mod pipeline_host;
+pub mod playback_lane;
 pub mod playlist_files;
 pub mod queue;
 pub mod run;

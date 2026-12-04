@@ -123,6 +123,13 @@ impl FormatId {
         FormatId("flac".to_owned())
     }
 
+    /// The ASF/WMV/WMA container family (the Header Object GUID; the
+    /// FX14-A01 signature — REALITY-RESCORE row 007 `container-asf`,
+    /// the demux crate's tested ASF walk's shipped consumer lane).
+    pub fn asf() -> FormatId {
+        FormatId("asf".to_owned())
+    }
+
     /// Validate a format id string (extension path).
     ///
     /// Grammar: 1..=24 bytes of ASCII lowercase letters, digits, `-`
