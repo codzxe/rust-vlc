@@ -743,21 +743,31 @@ fn es_mp2_family_lane() {
     assert!(out.contains("ok: time 1.000000s (0.0%)"), "{out}");
 }
 
-/// ES/FLAC row (committed codec fixture): the family's honest answer
-/// TODAY is the typed probe-stage refusal — the registry arm exists
-/// but the raw-FLAC elementary-stream demuxer has not landed (the
-/// refusal names the landing card's contract; FLAC plays through the
-/// wired containers — the mkv row's flac limb — just not as raw ES).
+/// ES/FLAC row (committed codec fixture, 0.5 s): FX15-A01 re-landed
+/// the raw-FLAC demuxer — the row that was the family's honest typed
+/// refusal (the registry arm existed, the demuxer did not) now
+/// accepts, plays to the decoded end with the DECLARED extent (the
+/// one ES lane that states its duration — 100% at the end), the
+/// deselection refuses typed, and the `--start-time` watermark is
+/// exact (the mpeg-audio mechanism — every packet's pts is a present
+/// sample-clock stamp).
 #[test]
-fn es_flac_family_lane_is_the_honest_refusal() {
+fn es_flac_family_lane() {
     let file = codec_fixture("flac_s16_stereo_44100.flac");
-    let (out, err, code) = run(&["open", &file], "quit\n");
-    assert_eq!(code, 65, "the missing demuxer is exit 65:\n{out}\n{err}");
-    assert!(err.contains("[probe.unsupported]"), "{err}");
-    assert!(err.contains("format `flac` probes"), "{err}");
-    assert!(
-        err.contains("raw-FLAC elementary-stream demuxer has not landed"),
-        "{err}"
-    );
-    assert!(!out.contains("ok: accepted"), "{out}");
+    let (out, err, code) = run(&["open", &file], "advance 512\ntime\nquit\n");
+    assert_accepted(&out, code, "es-flac");
+    assert!(err.is_empty(), "lane es-flac stderr:\n{err}");
+    assert!(out.contains("event: end-of-media"), "{out}");
+    assert!(out.contains("ok: time 0.500000s (100.0%)"), "{out}");
+
+    let (out, _err, code) = run(&["open", &file, "--no-video"], "quit\n");
+    assert_accepted(&out, code, "es-flac --no-video");
+
+    let (out, err, code) = run(&["open", &file, "--no-audio"], "quit\n");
+    assert_no_decodable_track(&out, &err, code, "flac", "es-flac --no-audio");
+
+    let (out, err, code) = run(&["open", &file, "--start-time", "100ms"], "time\nquit\n");
+    assert_accepted(&out, code, "es-flac --start-time");
+    assert!(err.is_empty(), "lane es-flac --start-time stderr:\n{err}");
+    assert!(out.contains("ok: time 0.100000s (20.0%)"), "{out}");
 }

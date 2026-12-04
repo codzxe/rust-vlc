@@ -1,7 +1,7 @@
 //! # demux::es — raw elementary-stream file access (card 5.I3a)
 //!
 //! The headerless "container" family of doc 04 §2.2's registry: files
-//! that are one bare codec bitstream with no container grammar. Four
+//! that are one bare codec bitstream with no container grammar. Five
 //! lanes, one honest posture each:
 //!
 //! - [`h264`] — H.264 Annex-B (`.264`): start-code scan →
@@ -16,6 +16,13 @@
 //!   the crate; the decode-domain surfaces stay with the decoder).
 //! - [`aac`] — raw AAC (`.aac`): the landed [`crate::adts`]
 //!   demuxer, consumed as-is (this module is the registry surface).
+//! - [`flac`] — native FLAC (`.flac`): the `fLaC` marker + metadata
+//!   chain walk (the 34-byte STREAMINFO captured verbatim for the
+//!   decode gate) and the frame-boundary walk — one packet per
+//!   frame, the extent being the span to the next CRC-8-verified
+//!   header (FLAC frames carry no size field); the declared
+//!   max-frame bound is advisory and never gates the scan (the
+//!   FX15-A01 dead-zone lesson, pinned by the module's tests).
 //!
 //! ## House rules
 //!
@@ -41,6 +48,7 @@
 pub mod aac;
 pub mod annexb;
 pub mod error;
+pub mod flac;
 pub mod fuzz;
 pub mod h264;
 pub mod hevc;

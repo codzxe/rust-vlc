@@ -15,7 +15,9 @@
 //! es (`avi` is wired here as the moved first vertical; `asf` joined
 //! after the FINAL family — FX14-A01, REALITY-RESCORE row 007's
 //! consumer lane: the demux crate's tested ASF walk, stranded until
-//! the probe signature + this arm landed).
+//! the probe signature + this arm landed; `au` joined next — FX15-A02,
+//! REALITY-RESCORE row 011's consumer lane: the Sun/NeXT family's
+//! probe signature + demux walk + this arm).
 //!
 //! Anything not wired falls to [`unwired_refusal`] — the honest typed
 //! refusal (stage `probe`, the format named, exit 65), kept forever:
@@ -25,6 +27,7 @@
 mod adts;
 mod aiff;
 mod asf;
+mod au;
 mod avi;
 mod es;
 mod ivf;
@@ -59,6 +62,10 @@ pub(crate) fn open(
         // the demux crate's tested ASF walk's shipped consumer lane —
         // the probe's `asf` signature routes here).
         "asf" => asf::open(stream, opts),
+        // The Sun/NeXT AU family (FX15-A02, row 011 `container-au`:
+        // the big-endian PCM subset the decode arms serve — mu-law
+        // and friends refuse typed at the demux stage).
+        "au" => au::open(stream, opts),
         "avi" => avi::open(stream, opts),
         "ivf" => ivf::open(stream, opts),
         // The `matroska` id covers mkv/mka/webm (6.OPW-mkv).
@@ -111,12 +118,12 @@ mod tests {
     /// shape the D-018 gate answered with. The stream is never
     /// read: the refusal precedes any container construction.
     /// 6.OPW-ps wired the LAST real probe family of its wave, and
-    /// FX14-A01's `asf` arm landed the next one since — **all 16
-    /// registered signature ids** (`adts aiff asf avi flac h264 hevc
-    /// ivf matroska mp2 mp3 mp4 ogg mpegps mpegts wav`) now have
-    /// arms — this pin re-targets from the real `mpegps` id to a
-    /// clearly HYPOTHETICAL one: `mpegps-dv-extended` names no
-    /// signature any probe emits today; it stands for the NEXT
+    /// FX14-A01's `asf` + FX15-A02's `au` arms landed the next two —
+    /// **all 17 registered signature ids** (`adts aiff asf au avi
+    /// flac h264 hevc ivf matroska mp2 mp3 mp4 ogg mpegps mpegts
+    /// wav`) now have arms — this pin re-targets from the real
+    /// `mpegps` id to a clearly HYPOTHETICAL one:
+    /// `mpegps-dv-extended` names no signature any probe emits today; it stands for the NEXT
     /// registered signature (a future R3 row), which must land in
     /// this default arm until its own wiring unit adds the match
     /// line. The arm guards future ids — exactly what it says.

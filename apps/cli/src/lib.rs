@@ -2,7 +2,7 @@
 //!
 //! The headless host: a composition root that drives the **real**
 //! pipeline — access (`input`) → probe (`media-probe`) → demux
-//! (`demux` via the 15-arm container dispatch: 14 demuxers + the
+//! (`demux` via the 16-arm container dispatch: 15 demuxers + the
 //! honest raw-flac refusal) → packet queues → decode (`codecs`,
 //! through the provider's dispatch table — 14 codec families) →
 //! audio (`audio-engine` → `audio-output`'s null device: no audio
@@ -26,7 +26,7 @@
 //!   embedded `settings-schema` (per the card) + the command catalog.
 //! - [`demux_host`] — the open path: file URI → `FileAccess` →
 //!   `probe_stream` → the container dispatch (`containers::open` —
-//!   15 arms), plus the seek/start-time skip wrapper and the
+//!   16 arms), plus the seek/start-time skip wrapper and the
 //!   track-facts pre-pass the decoder provider needs.
 //! - [`pipeline_host`] — the pipeline composition the engine drives:
 //!   the `DecoderProvider` — the SINGLE decoder registry (the
@@ -44,10 +44,12 @@
 //!   crates, one machine-parseable BENCH line.
 //! - [`containers`] — THE container-host registry (6.OPW-PREP): the
 //!   post-probe format dispatch — one `containers/<fmt>.rs` per wired
-//!   family (16 probe-id arms today: 15 real demuxer lanes plus the
+//!   family (17 probe-id arms today: 16 real demuxer lanes plus the
 //!   honest raw-flac refusal — the `asf` arm landed FX14-A01, closing
 //!   C-009: the demux crate's stranded ASF walk is reachable through
-//!   the open path), the honest typed refusal for the rest.
+//!   the open path; the `au` arm landed FX15-A02, row 011: the
+//!   Sun/NeXT AU walk's consumer lane), the honest typed refusal for
+//!   the rest.
 //! - [`host`]     — the [`host::CliHost`]: owns the `Engine`, pumps it
 //!   (the host's poll IS the session thread, 2.C2's invariant S1),
 //!   correlates receipts to requests, records events and state

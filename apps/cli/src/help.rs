@@ -31,7 +31,7 @@
 //! product-config joins with the rebrand-propagation card]`.
 
 use commands::CommandId;
-use settings_schema::{generate_str, GenTarget};
+use settings_schema::{GenTarget, generate_str};
 
 /// The served subcommand rows: (verb, catalog id, one-line help).
 /// Source of truth for both `--help` and the REPL `help` verb; the

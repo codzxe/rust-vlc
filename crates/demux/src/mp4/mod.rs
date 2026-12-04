@@ -447,6 +447,13 @@ fn codec_of(kind: &[u8; 4]) -> Option<&'static str> {
         b"vp09" => Some("vp9"),
         b"av01" => Some("av1"),
         b"s263" | b"h263" => Some("h263"),
+        // Avid VC-3 (row 035): DNxHD (`AVdn`) and DNxHR (`AVdh`) —
+        // the fourccs ffmpeg 7.1.5's own mov muxer writes for the
+        // `dnxhd` encoder (empirically pinned on that muxer's output)
+        // — mint the one `dnxhd` descriptor the DNxHD/DNxHR decoder
+        // accepts (the codecs crate's `DnxDecoder` covers both VC-3
+        // flavors behind the single descriptor).
+        b"AVdn" | b"AVdh" => Some("dnxhd"),
         // Audio.
         b"mp4a" => Some("aac"),
         b"alac" => Some("alac"),

@@ -25,7 +25,9 @@
 //!   landed container, magic-anchored, mirror-pinned to its
 //!   demuxer's own probe gate by the round-trip suite — and the ASF
 //!   signature (FX14-A01, row 007: the demux crate's tested ASF
-//!   walk's consumer lane, the `asf` format id).
+//!   walk's consumer lane, the `asf` format id), and the AU
+//!   signature (FX15-A02, row 011: the demux crate's Sun/NeXT AU
+//!   walk's consumer lane, the `au` format id).
 //! - [`contract`] — the instrumented [`CountingSource`] and the
 //!   executable probe-side contract (depth bound, position restore)
 //!   for this crate's tests, the engine wiring tests and the doc 06

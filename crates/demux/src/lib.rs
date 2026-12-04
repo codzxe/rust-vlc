@@ -21,6 +21,10 @@
 //!   fourcc gate, length-prefixed frame walk, header-rate ticks.
 //! - [`aiff`] — the AIFF/AIFC demuxer (card 5.A2): COMM (incl. the
 //!   extended-80-bit float sample rate), SSND, skip-tolerant chunks.
+//! - [`au`] — the Sun/NeXT AU demuxer (card 5.A2, REALITY-RESCORE
+//!   row 011 `container-au` — FX15-A02): the 24-byte big-endian
+//!   fixed header, the info-field skip, the linear/float PCM encoding
+//!   subset with typed refusals (mu-law, ADPCM, 8-bit linear).
 //! - [`ts`] — the MPEG-TS layers (card 5.I1): [`ts::pes`] is the
 //!   PES header/assembly layer and the 90 kHz PTS/DTS timing model
 //!   with honest discontinuity events (the I1b half; PSI is I1a's).
@@ -43,6 +47,7 @@
 pub mod adts;
 pub mod aiff;
 pub mod asf;
+pub mod au;
 pub mod avi;
 pub mod error;
 pub mod es;

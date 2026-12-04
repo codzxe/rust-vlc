@@ -352,12 +352,14 @@ impl DecoderProvider for HostDecoderProvider {
             }
             // DNxHD/DNxHR (card 6.M-dnx, filmcraft-dnx =0.9.0
             // default-features OFF — the record's rayon-free pin):
-            // raw VC-3 ES decodes statelessly. No container lane
-            // mints the `dnxhd` descriptor yet (the mkv V_MS/FOURCC
-            // and ASF futures own that) — the codecs-crate
-            // differential is the lane; the decoder's `configure`
-            // gate is the honest authority (the only accepted
-            // descriptor, `dnxhd`).
+            // raw VC-3 ES decodes statelessly. The mov carriage's
+            // `AVdn`/`AVdh` sample entries mint this descriptor
+            // (FX15-A03, row 035 — the demux crate's mp4 `codec_of`);
+            // the mkv V_MS/FOURCC and ASF lanes stay the honest gap.
+            // The decoder's `configure` gate is the honest authority
+            // (the only accepted descriptor, `dnxhd`); the frame lane
+            // converts its packed YUYV422 output to RGBA (the
+            // FX15-A03 conversion below).
             "dnxhd" => {
                 let mut decoder = DnxDecoder::new();
                 decoder.configure(config)?;
@@ -3126,12 +3128,18 @@ fn accept_video(
     let mut uploadable = match frame.format {
         media_types::PixelFormat::Rgba8 | media_types::PixelFormat::Bgra8 => frame.clone(),
         media_types::PixelFormat::I420 => convert_i420_to_rgba(frame)?,
-        media_types::PixelFormat::Nv12 | media_types::PixelFormat::Yuyv422 => {
+        // FX15-A03 (row 035, the DNxHD mov carriage): the packed
+        // 4:2:2 lane — the `DnxDecoder`'s lossless YUYV repack of the
+        // VC-3 planes — converts under the frame's own tagged
+        // colorimetry (the I420 lane's coefficient tables, the same
+        // Q16 discipline).
+        media_types::PixelFormat::Yuyv422 => convert_yuyv422_to_rgba(frame)?,
+        media_types::PixelFormat::Nv12 => {
             return Err(host_error(
                 PipelineStage::Present,
                 "cli.pixel_format_unconverted",
                 format!(
-                    "pixel format {:?} needs the color-conversion card (first vertical: I420 + RGBA)",
+                    "pixel format {:?} needs the color-conversion card (landed: I420, YUYV422 + RGBA)",
                     frame.format
                 ),
             ));
@@ -3460,6 +3468,115 @@ fn clamp_u8(value: i32) -> u8 {
 }
 
 // ---------------------------------------------------------------------------
+// YUYV422 → RGBA (FX15-A03, the DNxHD mov carriage)
+// ---------------------------------------------------------------------------
+
+/// Convert one packed 4:2:2 YUYV422 frame to RGBA8 under the frame's
+/// own tagged colorimetry (FX15-A03, row 035 — the DNxHD/QuickTime
+/// carriage's decode lane): the `DnxDecoder` emits the VC-3 planes
+/// repacked losslessly as `Y0 Cb Y1 Cr` macropixels
+/// (`codecs/src/video/dnx/decoder.rs`'s `pack_into`), BT.709 limited
+/// for the unsignalled mainline. The macropixel's chroma pair serves
+/// BOTH luma samples (4:2:2 is horizontally co-sited — the repack's
+/// own convention), so the conversion is the I420 lane's equations
+/// over the same [`YuvToRgb`] Q16 coefficient tables — the frame's
+/// own (matrix, range) tag picks the table, BT.2020 stays the honest
+/// typed refusal, and a truncated or odd-width raster refuses typed
+/// (an odd width has no whole macropixels — the decoder's own gate
+/// never emits one; the converter refuses rather than invent a
+/// phantom luma sample).
+fn convert_yuyv422_to_rgba(frame: &VideoFrame) -> Result<VideoFrame, EngineError> {
+    let coeffs = match (frame.color.matrix, frame.color.range) {
+        (ColorMatrix::Bt601, ColorRange::Full) => BT601_FULL,
+        (ColorMatrix::Bt601, ColorRange::Limited) => BT601_LIMITED,
+        (ColorMatrix::Bt709, ColorRange::Full) => BT709_FULL,
+        (ColorMatrix::Bt709, ColorRange::Limited) => BT709_LIMITED,
+        (ColorMatrix::Bt2020Ncl, _) => {
+            return Err(host_error(
+                PipelineStage::Present,
+                "cli.yuyv_color_unsupported",
+                "YUYV422 BT.2020 needs the color-conversion card (landed: BT.601/BT.709 × full/limited)".to_string(),
+            ));
+        }
+    };
+    let (width, height) = (frame.size.0 as usize, frame.size.1 as usize);
+    if width == 0 || height == 0 {
+        return Err(EngineError::new(
+            PipelineStage::Present,
+            ErrorKind::Corrupt {
+                detail: media_types::error::CorruptDetail::InvalidStructure { offset: None },
+            },
+            media_types::error::ErrorContext::new("cli.frame_zero_extent"),
+        ));
+    }
+    if !width.is_multiple_of(2) {
+        return Err(EngineError::new(
+            PipelineStage::Present,
+            ErrorKind::Corrupt {
+                detail: media_types::error::CorruptDetail::InvalidStructure { offset: None },
+            },
+            media_types::error::ErrorContext::new("cli.yuyv_odd_width"),
+        ));
+    }
+    let packed_len = width * height * 2;
+    let bytes = match &frame.data {
+        FrameStorage::Cpu(bytes) => bytes,
+        FrameStorage::OpaqueHandle(_) => {
+            return Err(host_error(
+                PipelineStage::Present,
+                "cli.opaque_handle_unsupported",
+                "hardware frames need the wgpu backend (2.D3)",
+            ));
+        }
+    };
+    let data = bytes.as_slice();
+    if data.len() < packed_len {
+        return Err(EngineError::new(
+            PipelineStage::Present,
+            ErrorKind::Corrupt {
+                detail: media_types::error::CorruptDetail::Truncated {
+                    expected: packed_len as u64,
+                    found: data.len() as u64,
+                },
+            },
+            media_types::error::ErrorContext::new("cli.yuyv_truncated"),
+        ));
+    }
+    let macro_pixels = width / 2;
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for row in 0..height {
+        for c in 0..macro_pixels {
+            let macro_px = (row * macro_pixels + c) * 4;
+            // One macropixel: Y0 Cb Y1 Cr — the chroma pair serves both
+            // luma samples (4:2:2 co-sited, the decoder's repack
+            // convention); the luma samples stay distinct.
+            let cb = i32::from(data[macro_px + 1]) - 128;
+            let cr = i32::from(data[macro_px + 3]) - 128;
+            for luma_index in [0usize, 2] {
+                let y = i32::from(data[macro_px + luma_index]);
+                // The frame's own (matrix, range) pair in Q16 fixed
+                // point (the coefficient tables above carry the spec
+                // equations).
+                let luma = coeffs.y_scale * (y - coeffs.y_offset);
+                let r = clamp_u8((luma + coeffs.r_cr * cr + 32_768) >> 16);
+                let g = clamp_u8((luma - coeffs.g_cb * cb - coeffs.g_cr * cr + 32_768) >> 16);
+                let b = clamp_u8((luma + coeffs.b_cb * cb + 32_768) >> 16);
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+    }
+    Ok(VideoFrame {
+        format: media_types::PixelFormat::Rgba8,
+        size: frame.size,
+        data: FrameStorage::Cpu(media_types::packet::SharedBytes::from_vec(rgba)),
+        pts: frame.pts,
+        color: frame.color,
+        interlaced: frame.interlaced,
+        generation: frame.generation,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // The audio session wiring (open-path construction)
 // ---------------------------------------------------------------------------
 
@@ -3720,6 +3837,56 @@ mod tests {
         }
     }
 
+    /// One packed-YUYV frame (the `DnxDecoder`'s output shape: one
+    /// `Y0 Cb Y1 Cr` macropixel per two luma samples, rows packed
+    /// without padding) with a uniform macropixel — the yuyv twin of
+    /// [`i420_frame`]. The color tag defaults to the DNxHD mainline's
+    /// own conservative fill (BT.709 limited — the decoder's
+    /// `color_description`), not the I420 builder's BT.601 full.
+    fn yuyv_frame(width: usize, height: usize, y: u8, cb: u8, cr: u8) -> VideoFrame {
+        yuyv_frame_tagged(
+            width,
+            height,
+            y,
+            cb,
+            cr,
+            ColorMatrix::Bt709,
+            ColorRange::Limited,
+        )
+    }
+
+    /// [`yuyv_frame`] with an explicit (matrix, range) tag.
+    fn yuyv_frame_tagged(
+        width: usize,
+        height: usize,
+        y: u8,
+        cb: u8,
+        cr: u8,
+        matrix: ColorMatrix,
+        range: ColorRange,
+    ) -> VideoFrame {
+        let mut data = Vec::with_capacity(width * height * 2);
+        for _row in 0..height {
+            for _c in 0..width / 2 {
+                data.extend_from_slice(&[y, cb, y, cr]);
+            }
+        }
+        VideoFrame {
+            format: PixelFormat::Yuyv422,
+            size: (width as u32, height as u32),
+            data: FrameStorage::Cpu(SharedBytes::from_vec(data)),
+            pts: Stamp::Missing,
+            color: ColorDescription {
+                primaries: media_types::frame::ColorPrimaries::Bt709,
+                transfer: media_types::frame::TransferCharacteristics::Bt709,
+                matrix,
+                range,
+            },
+            interlaced: false,
+            generation: GenerationId::FIRST,
+        }
+    }
+
     fn pixel(frame: &VideoFrame, x: usize, y: usize) -> [u8; 4] {
         let bytes = match &frame.data {
             FrameStorage::Cpu(bytes) => bytes.as_slice(),
@@ -3938,6 +4105,235 @@ mod tests {
         for channel in [r, g, b] {
             assert!((i32::from(channel) - 130).abs() <= 1, "{channel}");
         }
+    }
+
+    /// FX15-A03 (row 035): the packed-YUYV lane's vectors under the
+    /// DNxHD mainline's own tag (BT.709 limited) — the studio-swing
+    /// anchors map exactly, the shared-chroma macropixel keeps the two
+    /// luma samples distinct, and the chroma vector matches the spec
+    /// equations to ±1 (Q16 rounding).
+    #[test]
+    fn yuyv422_conversion_matches_bt709_limited_vectors() {
+        // Studio-swing black / white / mid-gray under BT.709 limited.
+        let black = match convert_yuyv422_to_rgba(&yuyv_frame(8, 4, 16, 128, 128)) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(black.format, PixelFormat::Rgba8);
+        assert_eq!(black.size, (8, 4));
+        assert_eq!(pixel(&black, 0, 0), [0, 0, 0, 255]);
+        assert_eq!(pixel(&black, 7, 3), [0, 0, 0, 255]);
+        let white = match convert_yuyv422_to_rgba(&yuyv_frame(8, 4, 235, 128, 128)) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(pixel(&white, 7, 3), [255, 255, 255, 255]);
+        // BT.709 limited mid-gray: Y=126 → 1.164383·110 ≈ 128.08.
+        let gray = match convert_yuyv422_to_rgba(&yuyv_frame(8, 4, 126, 128, 128)) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(pixel(&gray, 3, 2), [128, 128, 128, 255]);
+        // A chroma vector (Y=81, Cb=90, Cr=240): the BT.709 studio
+        // equations — R = 1.164383·65 + 1.792741·112 ≈ 276.5 → clamps
+        // 255; G ≈ 75.68 + 8.10 − 59.69 ≈ 24.1; B ≈ 75.68 − 80.27 < 0
+        // → clamps 0 (±1 Q16 rounding).
+        let chroma = match convert_yuyv422_to_rgba(&yuyv_frame(8, 4, 81, 90, 240)) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        let [r, g, b, a] = pixel(&chroma, 2, 1);
+        assert_eq!(a, 255);
+        assert_eq!(r, 255, "R clamps above range");
+        assert!((i32::from(g) - 24).abs() <= 1, "{g}");
+        assert_eq!(b, 0, "B clamps below zero");
+    }
+
+    /// FX15-A03: the macropixel's two luma samples stay DISTINCT —
+    /// one `Y0 Cb Y1 Cr` quad with Y0=16 / Y1=235 and neutral chroma
+    /// converts to black next to white (the packed 4:2:2 contract:
+    /// chroma shared, luma per-sample).
+    #[test]
+    fn yuyv422_conversion_keeps_each_luma_sample_distinct() {
+        let mut frame = yuyv_frame(2, 1, 16, 128, 128);
+        let FrameStorage::Cpu(bytes) = &mut frame.data else {
+            unreachable!("cpu frame");
+        };
+        let bytes = SharedBytes::get_mut(bytes).must();
+        // Y0=16 Cb=128 Y1=235 Cr=128 — one macropixel.
+        bytes.copy_from_slice(&[16, 128, 235, 128]);
+        let converted = match convert_yuyv422_to_rgba(&frame) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(pixel(&converted, 0, 0), [0, 0, 0, 255], "Y0=16 → black");
+        assert_eq!(
+            pixel(&converted, 1, 0),
+            [255, 255, 255, 255],
+            "Y1=235 → white"
+        );
+        // And the packed byte count: 2 bytes per sample in, 4 out.
+        let payload = match &converted.data {
+            FrameStorage::Cpu(bytes) => bytes.as_slice().len(),
+            FrameStorage::OpaqueHandle(_) => 0,
+        };
+        assert_eq!(payload, 2 * 1 * 4, "the RGBA extent of a 2×1 raster");
+    }
+
+    /// FX15-A03: the other landed (matrix, range) tags convert under
+    /// the frame's own tag (BT.601 full JFIF passthrough, BT.601
+    /// limited studio swing) and BT.2020 stays the honest typed
+    /// refusal — the I420 lane's vocabulary, the packed twin.
+    #[test]
+    fn yuyv422_conversion_covers_the_landed_color_pairs() {
+        // BT.601 full (JFIF): neutral chroma passes luma through.
+        let gray200 = match convert_yuyv422_to_rgba(&yuyv_frame_tagged(
+            8,
+            4,
+            200,
+            128,
+            128,
+            ColorMatrix::Bt601,
+            ColorRange::Full,
+        )) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(pixel(&gray200, 5, 2), [200, 200, 200, 255]);
+        // BT.601 limited: Y=128 → 1.164383·112 ≈ 130.4 (±1 Q16).
+        let gray = match convert_yuyv422_to_rgba(&yuyv_frame_tagged(
+            8,
+            4,
+            128,
+            128,
+            128,
+            ColorMatrix::Bt601,
+            ColorRange::Limited,
+        )) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        let [r, g, b, _a] = pixel(&gray, 1, 1);
+        for channel in [r, g, b] {
+            assert!((i32::from(channel) - 130).abs() <= 1, "{channel}");
+        }
+        // BT.2020 refuses typed (the honest not-yet vocabulary).
+        let err = convert_yuyv422_to_rgba(&yuyv_frame_tagged(
+            8,
+            4,
+            128,
+            128,
+            128,
+            ColorMatrix::Bt2020Ncl,
+            ColorRange::Limited,
+        ))
+        .err()
+        .must();
+        assert_eq!(err.context.code, "cli.yuyv_color_unsupported");
+    }
+
+    /// FX15-A03: the packed lane's own validation — a truncated
+    /// raster refuses typed (never OOB), an odd width refuses (no
+    /// whole macropixels — the decoder's own gate never emits one),
+    /// and an odd height carries no vertical constraint (4:2:2 has
+    /// no vertical subsampling).
+    #[test]
+    fn yuyv422_conversion_validates_odd_sizes_and_truncation() {
+        // Odd height with even width: fine (5 rows of macropixels).
+        // BT.709 limited neutral chroma, Y=126 → (128,128,128).
+        let converted = match convert_yuyv422_to_rgba(&yuyv_frame(8, 5, 126, 128, 128)) {
+            Ok(frame) => frame,
+            Err(err) => unreachable!("{err}"),
+        };
+        assert_eq!(converted.size, (8, 5));
+        assert_eq!(pixel(&converted, 6, 4), [128, 128, 128, 255]);
+        // Odd width: typed refusal (InvalidStructure).
+        let odd = match convert_yuyv422_to_rgba(&yuyv_frame(7, 5, 128, 128, 128)) {
+            Err(err) => err,
+            Ok(frame) => unreachable!("odd width must refuse: {frame:?}"),
+        };
+        assert_eq!(odd.context.code, "cli.yuyv_odd_width");
+        // Truncated data: typed corrupt — 8×4 YUYV needs 64 bytes.
+        let mut truncated = yuyv_frame(8, 4, 128, 128, 128);
+        let short = match &truncated.data {
+            FrameStorage::Cpu(bytes) => bytes.as_slice()[..10].to_vec(),
+            FrameStorage::OpaqueHandle(_) => Vec::new(),
+        };
+        truncated.data = FrameStorage::Cpu(SharedBytes::from_vec(short));
+        match convert_yuyv422_to_rgba(&truncated) {
+            Err(err) => assert!(
+                matches!(
+                    &err.kind,
+                    ErrorKind::Corrupt {
+                        detail: media_types::error::CorruptDetail::Truncated {
+                            expected: 64,
+                            found: 10
+                        }
+                    }
+                ),
+                "the typed truncation, got {err}"
+            ),
+            Ok(_) => unreachable!("truncated raster must be refused"),
+        }
+    }
+
+    /// FX15-A03: the accept path routes YUYV422 frames through the
+    /// converter — the W1-06 hold discipline's YUYV twin (the window
+    /// stashes the CONVERTED RGBA frame, never the packed original).
+    #[test]
+    fn fx15_a03_window_full_hold_stashes_the_converted_yuyv_frame() {
+        let facts = Arc::new(MediaFacts {
+            tracks: Vec::new(),
+            facts: Vec::new(),
+            container: "unit".to_string(),
+            chapters: Vec::new(),
+        });
+        let clock = match wall_clock(0) {
+            Ok(clock) => clock,
+            Err(err) => unreachable!("wall clock: {err}"),
+        };
+        let consumer = CliFrameConsumer::new(None, Arc::clone(&facts), Arc::clone(&clock));
+        let mut state = consumer.lock();
+        let track = TrackId::new(0);
+        // Fill the scheduler window (cap 16) with future-dated YUYV
+        // frames; the video limb builds lazily from the first.
+        for slot in 1..=16i64 {
+            let mut frame = yuyv_frame(8, 8, 128, 128, 128);
+            frame.pts = Stamp::Present(Timestamp::new(slot * 33_333_333, media_clock::NANO_BASE));
+            match accept_video(&mut state, &frame, track, &facts, &clock) {
+                Ok(()) => {}
+                Err(err) => unreachable!("admit slot {slot}: {err}"),
+            }
+        }
+        // The 17th push hits the full window → the hold arm.
+        let mut early = yuyv_frame(8, 8, 90, 100, 110);
+        early.pts = Stamp::Present(Timestamp::new(17 * 33_333_333, media_clock::NANO_BASE));
+        match accept_video(&mut state, &early, track, &facts, &clock) {
+            Ok(()) => {}
+            Err(err) => unreachable!("the held accept must succeed: {err}"),
+        }
+        assert_eq!(state.video_hold.len(), 1, "the early frame is held");
+        let held = match state.video_hold.front().cloned() {
+            Some(frame) => frame,
+            None => unreachable!("the hold just admitted a frame"),
+        };
+        // The stash is the CONVERTED frame — BT.709 limited (the YUYV
+        // builder's own tag), not the 128-byte packed original.
+        assert_eq!(held.format, PixelFormat::Rgba8);
+        let payload = match &held.data {
+            FrameStorage::Cpu(bytes) => bytes.as_slice().len(),
+            FrameStorage::OpaqueHandle(_) => 0,
+        };
+        assert_eq!(payload, 8 * 8 * 4, "the RGBA payload, not the packed YUYV");
+        // BT.709 limited, Y=90 Cb=100 Cr=110 (the spec equations):
+        // R = 1.164383·74 + 1.792741·(−18) ≈ 53.9,
+        // G = 86.16 + 5.97 + 9.59 ≈ 101.7,
+        // B = 86.16 − 59.15 ≈ 27.0 (±1 Q16 rounding).
+        let [r, g, b, a] = pixel(&held, 0, 0);
+        assert_eq!(a, 255);
+        assert!((i32::from(r) - 54).abs() <= 1, "{r}");
+        assert!((i32::from(g) - 102).abs() <= 1, "{g}");
+        assert!((i32::from(b) - 27).abs() <= 1, "{b}");
     }
 
     /// The W1-06 regression, pinned at the unit: the window-full hold

@@ -220,6 +220,47 @@ fn absent_stss_means_all_sync() {
     assert!(packets.iter().all(|p| p.keyframe));
 }
 
+// ---- the Avid VC-3 mint (row 035) -------------------------------
+
+#[test]
+fn avdn_and_avdh_stsd_entries_mint_the_dnxhd_descriptor() {
+    // DNxHD (`AVdn`) and DNxHR (`AVdh`) — the sample-entry fourccs
+    // ffmpeg 7.1.5's own mov muxer writes for the `dnxhd` encoder —
+    // both mint the one `dnxhd` descriptor the DNxHD/DNxHR decoder
+    // accepts; the sample bytes ride the packets verbatim (VC-3 is
+    // self-describing per frame, no `extra_data` quirk applies).
+    for entry in [*b"AVdn", *b"AVdh"] {
+        let mut track = video_track(2, 3000, &[true, true], &[0]);
+        track.entry = entry;
+        let bytes = progressive(&[track], b"qt  ");
+        let mut mp4 = open(&bytes);
+        let tracks = mp4.start().unwrap_or_else(|e| unreachable!("start: {e}"));
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(
+            tracks[0].codec.as_str(),
+            "dnxhd",
+            "{:?}: the AVdn/AVdh mint",
+            entry
+        );
+        assert_eq!(tracks[0].kind, media_types::MediaKind::Video);
+        let (_, packets) = drain(&mut mp4);
+        assert_eq!(packets.len(), 2, "{:?}: both samples demux", entry);
+        assert!(packets.iter().all(|p| p.keyframe));
+        assert_eq!(
+            &packets[0].data[..],
+            &[0x10; 4],
+            "{:?}: verbatim bytes",
+            entry
+        );
+        assert_eq!(
+            &packets[1].data[..],
+            &[0x11; 4],
+            "{:?}: verbatim bytes",
+            entry
+        );
+    }
+}
+
 // ---- fragmented -------------------------------------------------
 
 #[test]

@@ -178,9 +178,7 @@ pub(crate) fn configure(facts: &Arc<MediaFacts>, edit: impl FnOnce(&mut Geometry
         // The prune: dead keys (the freed facts allocations) never
         // alias a reused address later — they leave now.
         lane.retain(|entry| entry.key.upgrade().is_some());
-        let found = lane
-            .iter_mut()
-            .find(|entry| entry.keyed_to(facts));
+        let found = lane.iter_mut().find(|entry| entry.keyed_to(facts));
         match found {
             Some(entry) => edit(&mut entry.settings),
             None => {
@@ -445,12 +443,8 @@ pub(crate) fn crop_plan(size: (u32, u32), crop: CropSpec) -> CropPlan {
             // intersection is the visible region).
             let x0 = x.clamp(0, width as i64) as u64;
             let y0 = y.clamp(0, height as i64) as u64;
-            let x1 = x
-                .saturating_add(cw as i64)
-                .clamp(0, width as i64) as u64;
-            let y1 = y
-                .saturating_add(ch as i64)
-                .clamp(0, height as i64) as u64;
+            let x1 = x.saturating_add(cw as i64).clamp(0, width as i64) as u64;
+            let y1 = y.saturating_add(ch as i64).clamp(0, height as i64) as u64;
             if x1 <= x0 || y1 <= y0 {
                 return CropPlan::Empty;
             }
@@ -525,7 +519,7 @@ pub(crate) fn crop_frame(frame: VideoFrame, plan: CropPlan) -> Option<VideoFrame
                 data: FrameStorage::Cpu(SharedBytes::from_vec(cropped)),
                 ..frame
             })
-        },
+        }
     }
 }
 
@@ -646,7 +640,10 @@ pub(crate) fn delay_samples_at_rate(delta_ms: i64, rate_hz: u32) -> u64 {
     if delta_ms <= 0 || rate_hz == 0 {
         return 0;
     }
-    round_div(u64::try_from(delta_ms).unwrap_or(u64::MAX) * u64::from(rate_hz), 1_000)
+    round_div(
+        u64::try_from(delta_ms).unwrap_or(u64::MAX) * u64::from(rate_hz),
+        1_000,
+    )
 }
 
 /// Skip `skip_instants` of incoming audio head-first: the returned
@@ -703,8 +700,8 @@ pub(crate) fn skip_audio_head(frame: &AudioFrame, skip_instants: u64) -> (Option
     let skipped = take;
     // The remainder's own PTS advanced by exactly the skipped duration
     // (a missing stamp keeps its own — there is no slot to move).
-    let pts = shift_stamp(frame.pts, samples_to_ns(skipped, frame.format.rate))
-        .unwrap_or(frame.pts);
+    let pts =
+        shift_stamp(frame.pts, samples_to_ns(skipped, frame.format.rate)).unwrap_or(frame.pts);
     (
         Some(AudioFrame {
             samples: SharedBytes::from_vec(trimmed),
@@ -814,8 +811,7 @@ mod tests {
     #[test]
     fn neutral_settings_pass_frames_through_unchanged() {
         let frame = rgba_frame(4, 2);
-        let processed =
-            apply_frame_geometry(frame.clone(), &GeometrySettings::NEUTRAL).must();
+        let processed = apply_frame_geometry(frame.clone(), &GeometrySettings::NEUTRAL).must();
         assert_eq!(processed, frame, "neutral = byte-identical passthrough");
         assert_eq!(
             delay_video_pts(frame.clone(), 0),
@@ -942,7 +938,8 @@ mod tests {
             for block_x in 0..2u8 {
                 for dy in 0..2usize {
                     for dx in 0..2usize {
-                        let index = ((block_y as usize * 2 + dy) * 4 + block_x as usize * 2 + dx) * 4;
+                        let index =
+                            ((block_y as usize * 2 + dy) * 4 + block_x as usize * 2 + dx) * 4;
                         assert_eq!(
                             &data.as_slice()[index..index + 2],
                             &[block_x, block_y][..],
@@ -958,7 +955,11 @@ mod tests {
             FrameStorage::Cpu(bytes) => bytes,
             FrameStorage::OpaqueHandle(_) => unreachable!("software frames stay CPU"),
         };
-        assert_eq!(&data.as_slice()[..2], &[0u8, 0][..], "the (0,0) source pixel");
+        assert_eq!(
+            &data.as_slice()[..2],
+            &[0u8, 0][..],
+            "the (0,0) source pixel"
+        );
     }
 
     /// The display extent: `Default` answers the frame's own size, the
@@ -966,7 +967,10 @@ mod tests {
     /// of a 320×240 frame the integration suite pins).
     #[test]
     fn display_extent_is_height_preserving_under_a_ratio() {
-        assert_eq!(display_extent((320, 240), AspectRatioSpec::Default), (320, 240));
+        assert_eq!(
+            display_extent((320, 240), AspectRatioSpec::Default),
+            (320, 240)
+        );
         assert_eq!(
             display_extent((320, 240), AspectRatioSpec::Ratio { w: 16, h: 9 }),
             (427, 240),
@@ -998,7 +1002,11 @@ mod tests {
         assert_eq!(delay_samples_at_rate(250, 44_100), 11_025);
         assert_eq!(delay_samples_at_rate(100, 44_100), 4_410);
         assert_eq!(delay_samples_at_rate(0, 44_100), 0);
-        assert_eq!(delay_samples_at_rate(-100, 44_100), 0, "negative deltas size separately");
+        assert_eq!(
+            delay_samples_at_rate(-100, 44_100),
+            0,
+            "negative deltas size separately"
+        );
     }
 
     /// The audio skip: interleaved and planar heads trim exactly, a
@@ -1076,7 +1084,10 @@ mod tests {
         assert!(validate_delay(Stage::VideoOutput, 60_000).is_ok());
         assert!(validate_delay(Stage::VideoOutput, -60_000).is_ok());
         for bad in [60_001, -60_001] {
-            assert!(validate_delay(Stage::VideoOutput, bad).is_err(), "{bad} must refuse");
+            assert!(
+                validate_delay(Stage::VideoOutput, bad).is_err(),
+                "{bad} must refuse"
+            );
         }
         assert!(validate_ratio(AspectRatioSpec::Default).is_ok());
         assert!(validate_ratio(AspectRatioSpec::Ratio { w: 16, h: 9 }).is_ok());

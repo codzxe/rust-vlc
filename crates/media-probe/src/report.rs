@@ -130,6 +130,13 @@ impl FormatId {
         FormatId("asf".to_owned())
     }
 
+    /// The Sun/NeXT AU container family (the ".snd" magic; the
+    /// FX15-A02 signature — REALITY-RESCORE row 011 `container-au`,
+    /// the demux crate's AU walk's shipped consumer lane).
+    pub fn au() -> FormatId {
+        FormatId("au".to_owned())
+    }
+
     /// Validate a format id string (extension path).
     ///
     /// Grammar: 1..=24 bytes of ASCII lowercase letters, digits, `-`
